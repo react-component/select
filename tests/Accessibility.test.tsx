@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { KeyCode } from '@rc-component/util';
 import Select from '../src';
-import { injectRunAllTimers, expectOpen, keyDown } from './utils/common';
+import { injectRunAllTimers, expectOpen, keyDown, toggleOpen } from './utils/common';
 import { act, fireEvent, render } from '@testing-library/react';
 
 describe('Select.Accessibility', () => {
@@ -41,6 +41,57 @@ describe('Select.Accessibility', () => {
       jest.runAllTimers();
     });
     expectOpen(container);
+  });
+
+  describe('key-only keyboard events', () => {
+    const options = ['a', 'b', 'c'].map((value) => ({ value }));
+
+    it('navigates and selects after clicking the select', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      ['ArrowDown', 'ArrowDown', 'Enter'].forEach((key) => {
+        fireEvent.keyDown(input, { key });
+        act(() => {
+          jest.runAllTimers();
+        });
+      });
+
+      expect(onChange).toHaveBeenCalledWith('c', expect.objectContaining({ value: 'c' }));
+    });
+
+    it('opens a focused select with ArrowDown and closes it with Escape', () => {
+      const { container } = render(<Select options={options} />);
+      const input = container.querySelector('input')!;
+      fireEvent.focus(input);
+      expectOpen(container, false);
+
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expectOpen(container);
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expectOpen(container, false);
+    });
+
+    it('navigates and selects in multiple mode', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Select mode="multiple" options={options} onChange={onChange} />,
+      );
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      ['ArrowDown', 'Enter'].forEach((key) => {
+        fireEvent.keyDown(input, { key });
+        act(() => {
+          jest.runAllTimers();
+        });
+      });
+
+      expect(onChange).toHaveBeenCalledWith(['b'], [expect.objectContaining({ value: 'b' })]);
+    });
   });
 
   // https://github.com/ant-design/ant-design/issues/31850
