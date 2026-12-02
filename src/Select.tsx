@@ -673,11 +673,10 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
 
       const newRawValues = Array.from(new Set<RawValueType>([...rawValues, ...patchValues]));
       triggerChange(newRawValues);
-      // Only newly added values are "selected"; keep `onSelect` silent for existing ones
-      newRawValues.forEach((newRawValue) => {
-        if (!rawValues.has(newRawValue)) {
-          triggerSelect(newRawValue, true);
-        }
+      // Emit `onSelect` once per token of the current input. Other values that were already
+      // selected are not selected again, so they must not trigger it.
+      new Set<RawValueType>(patchValues).forEach((patchValue) => {
+        triggerSelect(patchValue, true);
       });
     };
 
