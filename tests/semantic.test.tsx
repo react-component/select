@@ -54,8 +54,8 @@ describe('Select Semantic Styles', () => {
 
   it('should apply semantic styles correctly', () => {
     const styles = {
-      prefix: { color: 'red' },
-      suffix: { color: 'blue' },
+      prefix: { color: 'rgb(255, 0, 0)' },
+      suffix: { color: 'rgb(0, 0, 255)' },
       input: { fontSize: '16px' },
       clear: { cursor: 'pointer' },
       placeholder: { opacity: 0.6 },
@@ -76,10 +76,10 @@ describe('Select Semantic Styles', () => {
     );
 
     // Test prefix style
-    expect(container.querySelector('.rc-select-prefix')).toHaveStyle({ color: 'red' });
+    expect(container.querySelector('.rc-select-prefix')).toHaveStyle({ color: 'rgb(255, 0, 0)' });
 
     // Test suffix style
-    expect(container.querySelector('.rc-select-suffix')).toHaveStyle({ color: 'blue' });
+    expect(container.querySelector('.rc-select-suffix')).toHaveStyle({ color: 'rgb(0, 0, 255)' });
 
     // Test input style
     expect(container.querySelector('.rc-select-input')).toHaveStyle({ fontSize: '16px' });
