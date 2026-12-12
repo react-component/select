@@ -456,6 +456,30 @@ describe('Select.Accessibility', () => {
       expect(input).not.toHaveAttribute('aria-activedescendant');
     });
 
+    it('only references an active option after keyboard navigation', () => {
+      const { container } = render(
+        <Select id="select" open defaultActiveFirstOption={false} options={[{ value: 'A' }]} />,
+      );
+
+      const input = container.querySelector('input');
+      expect(input).not.toHaveAttribute('aria-activedescendant');
+      keyDown(input, KeyCode.DOWN);
+      expect(input).toHaveAttribute('aria-activedescendant', 'select_list_0');
+      expect(document.getElementById('select_list_0')).toHaveAttribute('role', 'option');
+    });
+
+    it('removes the active descendant when no options remain', () => {
+      const { container, rerender } = render(
+        <Select id="select" open options={[{ value: 'A' }]} />,
+      );
+      const input = container.querySelector('input');
+      expect(input).toHaveAttribute('aria-activedescendant', 'select_list_0');
+
+      rerender(<Select id="select" open options={[]} notFoundContent="Empty" />);
+      expect(input).toHaveAttribute('aria-expanded', 'true');
+      expect(input).not.toHaveAttribute('aria-activedescendant');
+    });
+
     it('should have correct aria and role attributes when open', () => {
       const { container } = render(
         <Select
