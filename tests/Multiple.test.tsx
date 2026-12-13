@@ -80,6 +80,29 @@ describe('Select.Multiple', () => {
     expectOpen(container, false);
   });
 
+  it('skips disabled options when splitting tokens in multiple mode', () => {
+    const onChange = jest.fn();
+    const onSelect = jest.fn();
+    const { container } = render(
+      <Select
+        mode="multiple"
+        tokenSeparators={[',']}
+        options={[
+          { label: 'Disabled', value: 1, disabled: true },
+          { label: 'Enabled', value: 0 },
+        ]}
+        onChange={onChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(container.querySelector('input'), { target: { value: 'Disabled,Enabled,' } });
+
+    expect(onChange).toHaveBeenCalledWith([0], expect.anything());
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(0, expect.anything());
+  });
+
   it('tokenSeparators function on multiple only adds values that match options', () => {
     const handleChange = jest.fn();
     const tokenSeparators = (input: string) => input.split(',').map((s) => s.trim());
