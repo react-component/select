@@ -712,6 +712,32 @@ describe('Select.Tags', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  it.each(['Enter', 'blur'])('respects maxCount on %s with controlled search text', (action) => {
+    const onChange = jest.fn();
+    const onSelect = jest.fn();
+    const { container } = render(
+      <Select
+        mode="tags"
+        value={['first']}
+        showSearch={{ searchValue: 'second' }}
+        maxCount={1}
+        onChange={onChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    const input = container.querySelector('input');
+    expect(input.value).toBe('second');
+    if (action === 'Enter') {
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: KeyCode.ENTER });
+    } else {
+      fireEvent.blur(input);
+    }
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it(`paste content to split when count >= maxCount`, () => {
     const onChange = jest.fn();
     const { container } = render(
