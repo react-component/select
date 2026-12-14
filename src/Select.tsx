@@ -637,7 +637,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         if (formatted) {
           if (
             valueOptions.get(formatted)?.disabled ||
-            (isValidCount(maxCount) && rawValues.size >= maxCount)
+            (isValidCount(maxCount) && rawValues.size >= maxCount && !rawValues.has(formatted))
           ) {
             setSearchValue('');
             return;
