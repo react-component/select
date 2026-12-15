@@ -80,6 +80,66 @@ describe('Select.Multiple', () => {
     expectOpen(container, false);
   });
 
+  it.each([undefined, 1])(
+    'skips disabled options when splitting tokens with maxCount=%s',
+    (maxCount) => {
+      const onChange = jest.fn();
+      const onSelect = jest.fn();
+      const { container } = render(
+        <Select
+          mode="multiple"
+          maxCount={maxCount}
+          tokenSeparators={[',']}
+          options={[
+            { label: 'Disabled', value: 1, disabled: true },
+            { label: 'Enabled', value: 0 },
+          ]}
+          onChange={onChange}
+          onSelect={onSelect}
+        />,
+      );
+
+      fireEvent.change(container.querySelector('input'), {
+        target: { value: 'Disabled,Enabled,' },
+      });
+
+      expect(onChange).toHaveBeenCalledWith([0], expect.anything());
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith(0, expect.anything());
+    },
+  );
+
+  it.each([
+    { type: 'array', tokenSeparators: [','] },
+    { type: 'function', tokenSeparators: (input: string) => input.split(',') },
+  ])('counts distinct enabled values with $type tokenSeparators', ({ tokenSeparators }) => {
+    const onChange = jest.fn();
+    const onSelect = jest.fn();
+    const { container } = render(
+      <Select
+        mode="multiple"
+        value={[2]}
+        maxCount={2}
+        tokenSeparators={tokenSeparators}
+        options={[
+          { label: 'Selected', value: 2 },
+          { label: 'Disabled', value: 1, disabled: true },
+          { label: 'Enabled', value: 0 },
+          { label: 'Extra', value: 3 },
+        ]}
+        onChange={onChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(container.querySelector('input'), {
+      target: { value: 'Selected,Disabled,Enabled,Extra' },
+    });
+
+    expect(onChange).toHaveBeenCalledWith([2, 0], expect.anything());
+    expect(onSelect.mock.calls.map(([value]) => value)).toEqual([2, 0]);
+  });
+
   it('tokenSeparators function on multiple only adds values that match options', () => {
     const handleChange = jest.fn();
     const tokenSeparators = (input: string) => input.split(',').map((s) => s.trim());
