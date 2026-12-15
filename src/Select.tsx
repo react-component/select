@@ -761,7 +761,9 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           emptyOptions={!displayOptions.length}
           // >>> Accessibility
           activeValue={activeValue}
-          activeDescendantId={`${mergedId}_list_${accessibilityIndex}`}
+          activeDescendantId={
+            accessibilityIndex >= 0 ? `${mergedId}_list_${accessibilityIndex}` : undefined
+          }
         />
       </SelectContext.Provider>
     );
