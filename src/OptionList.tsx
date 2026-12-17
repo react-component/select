@@ -93,7 +93,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
       }
       return rawValues.has(value);
     },
-    [mode, [...rawValues].toString(), rawValues.size],
+    [mode, rawValues],
   );
 
   // ========================== Active ==========================
@@ -141,7 +141,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
       }
       return rawValues.has(value);
     },
-    [mode, searchValue, [...rawValues].toString(), rawValues.size],
+    [mode, searchValue, rawValues],
   );
 
   // Auto scroll to item position in single mode
