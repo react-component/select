@@ -51,7 +51,7 @@ export default () => (
 
 ### Native form submission
 
-In a native `<form>`, passing `name` to `Select` does not submit its selected options. To include them, render named hidden inputs in the same form and keep their values in sync with the selected option values, not the search text. In multiple mode, use one hidden input per selected value with the same name. To omit a disabled Select from submission, disable or omit its hidden inputs too.
+In a native `<form>`, passing `name` to `Select` does not submit its selected options. To include them, render named hidden inputs in the same form and keep their values in sync with the selected option values, not the search text. In `combobox` mode, mirror the current value from `onChange`, which can include text that does not match an option. In multiple mode, use one hidden input per selected value with the same name. To omit a disabled Select from submission, disable or omit its hidden inputs too.
 
 ## Examples
 
