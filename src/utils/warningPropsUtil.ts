@@ -1,5 +1,4 @@
-import toNodeArray from 'rc-util/lib/Children/toArray';
-import warning, { noteOnce } from 'rc-util/lib/warning';
+import { noteOnce, toArray as toNodeArray, warning as warning } from '@rc-component/util';
 import * as React from 'react';
 import { isMultiple } from '../BaseSelect';
 import type {
@@ -28,7 +27,6 @@ function warningProps(props: SelectProps) {
     autoFocus,
     labelInValue,
     value,
-    inputValue,
     optionLabelProp,
   } = props;
 
@@ -76,7 +74,11 @@ function warningProps(props: SelectProps) {
 
   // Customize `getInputElement` should not use `allowClear` & `placeholder`
   noteOnce(
-    mode !== 'combobox' || !getInputElement || !allowClear || !placeholder,
+    mode !== 'combobox' ||
+      !getInputElement ||
+      !allowClear ||
+      (typeof allowClear === 'object' && allowClear.disabled) ||
+      !placeholder,
     'Customize `getInputElement` should customize clear and placeholder logic instead of configuring `allowClear` and `placeholder`.',
   );
 
@@ -118,19 +120,19 @@ function warningProps(props: SelectProps) {
         return false;
       }
       if (type.isSelectOptGroup) {
-        const allChildrenValid = toNodeArray(node.props.children).every(
-          (subNode: React.ReactElement) => {
-            if (
-              !React.isValidElement(subNode) ||
-              !node.type ||
-              (subNode.type as { isSelectOption?: boolean }).isSelectOption
-            ) {
-              return true;
-            }
-            invalidateChildType = subNode.type;
-            return false;
-          },
-        );
+        const allChildrenValid = toNodeArray(
+          (node as React.ReactElement<any>).props.children,
+        ).every((subNode: React.ReactElement) => {
+          if (
+            !React.isValidElement(subNode) ||
+            !node.type ||
+            (subNode.type as { isSelectOption?: boolean }).isSelectOption
+          ) {
+            return true;
+          }
+          invalidateChildType = subNode.type;
+          return false;
+        });
 
         if (allChildrenValid) {
           return false;
@@ -149,11 +151,6 @@ function warningProps(props: SelectProps) {
         }\`.`,
       );
     }
-
-    warning(
-      inputValue === undefined,
-      '`inputValue` is deprecated, please use `searchValue` instead.',
-    );
   }
 }
 

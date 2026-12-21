@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select, { Option } from 'rc-select';
+import Select, { Option } from '@rc-component/select';
 import '../../assets/index.less';
 
 class Combobox extends React.Component {
@@ -18,6 +18,10 @@ class Combobox extends React.Component {
     console.log('Ref:', this.textareaRef);
   }
 
+  onActive = (value) => {
+    console.log('onActive', value);
+  };
+
   onChange = (value, option) => {
     console.log('onChange', value, option);
     this.setState({
@@ -25,7 +29,7 @@ class Combobox extends React.Component {
     });
   };
 
-  onKeyDown = e => {
+  onKeyDown = (e) => {
     const { value } = this.state;
     if (e.keyCode === 13) {
       console.log('onEnter', value);
@@ -40,7 +44,7 @@ class Combobox extends React.Component {
     console.log('onSearch:', text);
   };
 
-  onAsyncChange = value => {
+  onAsyncChange = (value) => {
     window.clearTimeout(this.timeoutId);
 
     this.setState({
@@ -83,6 +87,7 @@ class Combobox extends React.Component {
           value={value}
           mode="combobox"
           onChange={this.onChange}
+          onActive={this.onActive}
           filterOption={(inputValue, option) => {
             if (!inputValue) {
               return true;

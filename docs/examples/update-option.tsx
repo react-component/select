@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select, { Option } from 'rc-select';
+import Select, { Option } from '@rc-component/select';
 import '../../assets/index.less';
 
 function handleChange(value) {
@@ -28,7 +28,7 @@ class Test extends React.Component {
     this.count += 1;
   };
 
-  updateOptions = value => {
+  updateOptions = (value) => {
     const options = [value, value + value, value + value + value];
     this.setState({
       options,
@@ -58,7 +58,7 @@ class Test extends React.Component {
         </p>
         <hr />
         <Select mode="combobox" optionLabelProp="children" onChange={this.updateOptions}>
-          {options.map(opt => (
+          {options.map((opt) => (
             <Option key={opt}>{opt}</Option>
           ))}
         </Select>

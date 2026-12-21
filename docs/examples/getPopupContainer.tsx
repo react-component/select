@@ -1,8 +1,8 @@
-import 'rc-dialog/assets/index.css';
+import '@rc-component/dialog/assets/index.css';
 import '../../assets/index.less';
 
-import Dialog from 'rc-dialog';
-import Select, { type SelectProps } from 'rc-select';
+import Dialog from '@rc-component/dialog';
+import Select, { type SelectProps } from '@rc-component/select';
 import React from 'react';
 
 const MySelect = (props: Partial<SelectProps>) => (
@@ -75,9 +75,9 @@ class Test extends React.Component {
         >
           <h3 style={{ width: '100%' }}>Transform: 150%</h3>
           <MySelect />
-          <MySelect dropdownMatchSelectWidth />
-          <MySelect dropdownMatchSelectWidth={false} />
-          <MySelect dropdownMatchSelectWidth={300} />
+          <MySelect popupMatchSelectWidth />
+          <MySelect popupMatchSelectWidth={false} />
+          <MySelect popupMatchSelectWidth={300} />
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 import type { BaseOptionType, DefaultOptionType } from '../Select';
-import warning from 'rc-util/lib/warning';
+import { warning } from '@rc-component/util';
 import type { RawValueType, FieldNames } from '../Select';
 import type { FlattenOptionData } from '../interface';
 
@@ -18,6 +18,10 @@ function getKey(data: BaseOptionType, index: number) {
     return value;
   }
   return `rc-index-key-${index}`;
+}
+
+export function isValidCount(value?: number) {
+  return typeof value !== 'undefined' && !Number.isNaN(value);
 }
 
 export function fillFieldNames(fieldNames: FieldNames | undefined, childrenAsData: boolean) {
@@ -47,7 +51,7 @@ export function flattenOptions<OptionType extends BaseOptionType = DefaultOption
     label: fieldLabel,
     value: fieldValue,
     options: fieldOptions,
-    groupLabel
+    groupLabel,
   } = fillFieldNames(fieldNames, false);
 
   function dig(list: OptionType[], isGroupOption: boolean) {
@@ -111,26 +115,25 @@ export function injectPropsWithOption<T extends object>(option: T): T {
   return newOption;
 }
 
-export function getSeparatedContent(text: string, tokens: string[]): string[] {
+export const getSeparatedContent = (text: string, tokens: string[], end?: number): string[] => {
   if (!tokens || !tokens.length) {
     return null;
   }
-
   let match = false;
-
-  function separate(str: string, [token, ...restTokens]: string[]) {
+  const separate = (str: string, [token, ...restTokens]: string[]): string[] => {
     if (!token) {
       return [str];
     }
-
     const list = str.split(token);
     match = match || list.length > 1;
-
     return list
       .reduce((prevList, unitStr) => [...prevList, ...separate(unitStr, restTokens)], [])
-      .filter((unit) => unit);
-  }
-
+      .filter(Boolean);
+  };
   const list = separate(text, tokens);
-  return match ? list : null;
-}
+  if (match) {
+    return typeof end !== 'undefined' ? list.slice(0, end) : list;
+  } else {
+    return null;
+  }
+};

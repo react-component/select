@@ -1,15 +1,35 @@
-import { mount } from 'enzyme';
-import KeyCode from 'rc-util/lib/KeyCode';
-import React from 'react';
-import { act } from 'react-dom/test-utils';
+import { KeyCode, spyElementPrototypes } from '@rc-component/util';
+import React, { act } from 'react';
 import { BaseSelectContext } from '../src/hooks/useBaseProps';
 import type { RefOptionListProps } from '../src/OptionList';
 import OptionList from '../src/OptionList';
 import SelectContext from '../src/SelectContext';
 import { fillFieldNames, flattenOptions } from '../src/utils/valueUtil';
 import { injectRunAllTimers } from './utils/common';
+import { createEvent, fireEvent, render, waitFor } from '@testing-library/react';
+import Select from '../src';
 
 jest.mock('../src/utils/platformUtil');
+
+// Mock VirtualList
+jest.mock('@rc-component/virtual-list', () => {
+  const OriReact = jest.requireActual('react');
+  const OriList = jest.requireActual('@rc-component/virtual-list').default;
+
+  return OriReact.forwardRef((props, ref) => {
+    const oriRef = OriReact.useRef();
+
+    OriReact.useImperativeHandle(ref, () => ({
+      ...oriRef.current,
+      scrollTo: (arg) => {
+        global.scrollToArgs = arg;
+        oriRef.current.scrollTo(arg);
+      },
+    }));
+
+    return <OriList {...props} ref={oriRef} />;
+  });
+});
 
 describe('OptionList', () => {
   injectRunAllTimers(jest);
@@ -72,25 +92,25 @@ describe('OptionList', () => {
     };
 
     it('virtual', () => {
-      const wrapper = mount(generateList(sharedConfig));
-      expect(wrapper.render()).toMatchSnapshot();
+      const { container } = render(generateList(sharedConfig));
+      expect(container.firstChild).toMatchSnapshot();
     });
 
     it('without virtual', () => {
-      const wrapper = mount(
+      const { container } = render(
         generateList({
           ...sharedConfig,
           virtual: false,
         }),
       );
-      expect(wrapper.render()).toMatchSnapshot();
+      expect(container.firstChild).toMatchSnapshot();
     });
   });
 
   it('save first active item', () => {
     const onActiveValue = jest.fn();
 
-    mount(
+    render(
       generateList({
         options: [{ value: '1' }, { value: '2' }],
         values: new Set('1'),
@@ -104,7 +124,7 @@ describe('OptionList', () => {
   it('key operation', () => {
     const onActiveValue = jest.fn();
     const listRef = React.createRef<RefOptionListProps>();
-    mount(
+    render(
       generateList({
         options: [{ value: '1' }, { value: '2' }],
         onActiveValue,
@@ -138,7 +158,7 @@ describe('OptionList', () => {
     const toggleOpen = jest.fn();
     const onSelect = jest.fn();
     const listRef = React.createRef<RefOptionListProps>();
-    mount(
+    render(
       generateList({
         fieldNames: { value: 'foo', label: 'bar' },
         options: [{ foo: '1' }, { foo: '2' }],
@@ -183,11 +203,51 @@ describe('OptionList', () => {
     expect(onSelect).toHaveBeenCalledWith('1', expect.objectContaining({ selected: true }));
   });
 
+  it('should tab key select an active option', () => {
+    const onActiveValue = jest.fn();
+    const onSelect = jest.fn();
+    const toggleOpen = jest.fn();
+    const listRef = React.createRef<RefOptionListProps>();
+
+    render(
+      generateList({
+        options: [{ value: '1' }, { value: '2' }],
+        onActiveValue,
+        onSelect,
+        toggleOpen,
+        ref: listRef,
+      }),
+    );
+
+    act(() => {
+      toggleOpen(true);
+    });
+
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.DOWN } as any);
+    });
+
+    expect(onActiveValue).toHaveBeenCalledWith(
+      '2',
+      expect.anything(),
+      expect.objectContaining({ source: 'keyboard' }),
+    );
+
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.TAB } as any);
+    });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('2', expect.objectContaining({ selected: true }));
+
+    expect(toggleOpen).toHaveBeenCalledWith(false);
+  });
+
   // mocked how we detect running platform in test environment
   it('special key operation on Mac', () => {
     const onActiveValue = jest.fn();
     const listRef = React.createRef<RefOptionListProps>();
-    mount(
+    render(
       generateList({
         options: [{ value: '1' }, { value: '2' }],
         onActiveValue,
@@ -218,7 +278,7 @@ describe('OptionList', () => {
 
   it('hover to active', () => {
     const onActiveValue = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1' }, { value: '2' }],
         onActiveValue,
@@ -226,7 +286,7 @@ describe('OptionList', () => {
     );
 
     onActiveValue.mockReset();
-    wrapper.find('.rc-select-item-option').last().simulate('mouseMove');
+    fireEvent.mouseMove(container.querySelector('.rc-select-item-option:last-child'));
     expect(onActiveValue).toHaveBeenCalledWith(
       '2',
       expect.anything(),
@@ -235,27 +295,29 @@ describe('OptionList', () => {
 
     // Same item not repeat trigger
     onActiveValue.mockReset();
-    wrapper.find('.rc-select-item-option').last().simulate('mouseMove');
+    fireEvent.mouseMove(container.querySelector('.rc-select-item-option:last-child'));
     expect(onActiveValue).not.toHaveBeenCalled();
   });
 
   it('Should prevent default with list mouseDown to avoid losing focus', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1' }, { value: '2' }],
       }),
     );
 
     const preventDefault = jest.fn();
-    wrapper.find('.rc-select-item-option').last().simulate('mouseDown', {
-      preventDefault,
-    });
+    const ele = container.querySelector('.rc-select-item-option:last-child');
+
+    const mouseDownEvent = createEvent.mouseDown(ele);
+    mouseDownEvent.preventDefault = preventDefault;
+    fireEvent(ele, mouseDownEvent);
 
     expect(preventDefault).toHaveBeenCalled();
   });
 
   it('Data attributes should be set correct', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [
           { value: '1', label: 'my-label' },
@@ -264,70 +326,260 @@ describe('OptionList', () => {
       }),
     );
 
-    expect(wrapper.find('.rc-select-item-option').last().prop('data-num')).toBe('123');
+    expect(
+      container.querySelector('.rc-select-item-option:last-child').getAttribute('data-num'),
+    ).toBe('123');
   });
 
   it('should render title defaultly', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1', label: 'my-label' }],
       }),
     );
-    expect(wrapper.find('.rc-select-item-option').first().prop('title')).toBe('my-label');
+    expect(container.querySelector('.rc-select-item-option').getAttribute('title')).toBe(
+      'my-label',
+    );
   });
 
   it('should render title', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1', label: 'my-label', title: 'title' }],
       }),
     );
-    expect(wrapper.find('.rc-select-item-option').first().prop('title')).toBe('title');
+    expect(container.querySelector('.rc-select-item-option').getAttribute('title')).toBe('title');
   });
 
   it('should not render title when title is empty string', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1', label: 'my-label', title: '' }],
       }),
     );
-    expect(wrapper.find('.rc-select-item-option').first().prop('title')).toBe('');
+    expect(container.querySelector('.rc-select-item-option').getAttribute('title')).toBe('');
   });
 
   it('should render title from label when title is undefined', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1', label: 'my-label', title: undefined }],
       }),
     );
-    expect(wrapper.find('.rc-select-item-option').first().prop('title')).toBe('my-label');
+    expect(container.querySelector('.rc-select-item-option').getAttribute('title')).toBe(
+      'my-label',
+    );
   });
 
   it('should not render title defaultly when label is ReactNode', () => {
-    const wrapper = mount(
+    const { container } = render(
       generateList({
         options: [{ value: '1', label: <div>label</div> }],
       }),
     );
-    expect(wrapper.find('.rc-select-item-option').first().prop('title')).toBe(undefined);
+    expect(container.querySelector('.rc-select-item-option').getAttribute('title')).toBe(null);
   });
 
   it('params to scrollIntoView should be object when key is pressed', () => {
     const listRef = React.createRef<RefOptionListProps>();
     const options = Array.from({ length: 20 }).map((v, i) => ({ value: i, label: i }));
-    const mockScroll = jest.fn();
-    const wrapper = mount(
+    render(
       generateList({
         options,
         ref: listRef,
       }),
     );
-    const vList = wrapper.find('List').getElement() as any;
-    // override the ref to test the parameters passed to the scrollIntoView method
-    vList.ref.current = { scrollTo: mockScroll };
     act(() => {
       listRef.current.onKeyDown({ which: KeyCode.DOWN } as any);
     });
-    expect(mockScroll.mock.calls[0][0]).toEqual({ index: 1 });
+    expect(global.scrollToArgs).toEqual({ index: 1 });
+  });
+
+  // Test keyboard navigation behavior when maxCount limit is reached
+  // Verifies that:
+  // 1. Can navigate between already selected options
+  // 2. Cannot navigate to unselected options when maxCount is reached
+  // 3. Navigation wraps around between selected options
+  it('should allow keyboard navigation on selected options when reach maxCount', () => {
+    const onActiveValue = jest.fn();
+    const listRef = React.createRef<RefOptionListProps>();
+
+    render(
+      generateList({
+        multiple: true,
+        maxCount: 2,
+        options: [
+          { value: '1', label: '1' },
+          { value: '2', label: '2' },
+          { value: '3', label: '3' },
+        ],
+        values: new Set(['1', '2']), // Pre-select first two options
+        onActiveValue,
+        ref: listRef,
+      }),
+    );
+
+    onActiveValue.mockReset();
+
+    // Press down key - should move to option '2'
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.DOWN } as any);
+    });
+    expect(onActiveValue).toHaveBeenCalledWith(
+      '2',
+      expect.anything(),
+      expect.objectContaining({ source: 'keyboard' }),
+    );
+
+    // Press down key again - should wrap to option '1'
+    onActiveValue.mockReset();
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.DOWN } as any);
+    });
+    expect(onActiveValue).toHaveBeenCalledWith(
+      '1',
+      expect.anything(),
+      expect.objectContaining({ source: 'keyboard' }),
+    );
+
+    // Press up key - should move back to option '2'
+    onActiveValue.mockReset();
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.UP } as any);
+    });
+    expect(onActiveValue).toHaveBeenCalledWith(
+      '2',
+      expect.anything(),
+      expect.objectContaining({ source: 'keyboard' }),
+    );
+
+    // Press down key - should not activate option '3' since maxCount is reached
+    onActiveValue.mockReset();
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.DOWN } as any);
+    });
+    expect(onActiveValue).not.toHaveBeenCalledWith('3', expect.anything(), expect.anything());
+  });
+
+  it('should deselect a selected option when Enter is pressed and maxCount is reached', () => {
+    const onSelect = jest.fn();
+    const toggleOpen = jest.fn();
+    const listRef = React.createRef<RefOptionListProps>();
+
+    // Initial selected values: '1' and '2'
+    const initialValues = new Set(['1', '2']);
+
+    render(
+      generateList({
+        multiple: true,
+        maxCount: 2,
+        options: [
+          { value: '1', label: '1' },
+          { value: '2', label: '2' },
+          { value: '3', label: '3' },
+        ],
+        values: initialValues,
+        onSelect,
+        toggleOpen,
+        ref: listRef,
+      }),
+    );
+
+    // Verify initial selection state
+    expect(initialValues.has('1')).toBe(true); // 1 is selected
+    expect(initialValues.has('2')).toBe(true); // 2 is selected
+    expect(initialValues.has('3')).toBe(false); // 3 is not selected
+
+    act(() => {
+      toggleOpen(true);
+    });
+
+    act(() => {
+      listRef.current.onKeyDown({ which: KeyCode.ENTER } as any);
+    });
+
+    // Verify that onSelect was called to deselect '1'
+    expect(onSelect).toHaveBeenCalledWith('1', expect.objectContaining({ selected: false }));
+
+    // Verify that onSelect was NOT called for '2' or '3'
+    expect(onSelect).not.toHaveBeenCalledWith('2', expect.anything());
+    expect(onSelect).not.toHaveBeenCalledWith('3', expect.anything());
+
+    // Verify only one call was made (for deselecting '1')
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  describe('List.ScrollBar', () => {
+    let mockElement;
+    let boundingRect = {
+      top: 0,
+      bottom: 0,
+      width: 100,
+      height: 50,
+    };
+
+    beforeAll(() => {
+      mockElement = spyElementPrototypes(HTMLElement, {
+        offsetHeight: {
+          get: () => 100,
+        },
+        clientHeight: {
+          get: () => 50,
+        },
+        getBoundingClientRect: () => boundingRect,
+        offsetParent: {
+          get: () => document.body,
+        },
+      });
+    });
+
+    afterAll(() => {
+      mockElement.mockRestore();
+    });
+
+    beforeEach(() => {
+      boundingRect = {
+        top: 0,
+        bottom: 0,
+        width: 100,
+        height: 50,
+      };
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('should show scrollbar when showScrollBar is true', async () => {
+      const options = Array.from({ length: 10 }, (_, index) => ({
+        label: `${index + 1}`,
+        value: `${index + 1}`,
+      }));
+
+      const { container } = render(<Select open showScrollBar options={options} />);
+
+      await waitFor(() => {
+        const scrollbarElement = container.querySelector(
+          '.rc-select-dropdown-list-scrollbar-visible',
+        );
+        expect(scrollbarElement).not.toBeNull();
+      });
+    });
+    it('not have scrollbar when showScrollBar is false', async () => {
+      const options = Array.from({ length: 10 }, (_, index) => ({
+        label: `${index + 1}`,
+        value: `${index + 1}`,
+      }));
+
+      const { container } = render(<Select open showScrollBar={false} options={options} />);
+
+      await waitFor(() => {
+        const scrollbarElement = container.querySelector(
+          '.rc-select-dropdown-list-scrollbar-visible',
+        );
+        expect(scrollbarElement).toBeNull();
+      });
+    });
   });
 });

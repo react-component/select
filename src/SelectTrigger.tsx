@@ -1,14 +1,17 @@
-import Trigger from '@rc-component/trigger';
-import type { AlignType, BuildInPlacements } from '@rc-component/trigger/lib/interface';
-import classNames from 'classnames';
+import Trigger, {
+  type AlignType,
+  type BuildInPlacements,
+  type TriggerRef,
+} from '@rc-component/trigger';
+import { clsx } from 'clsx';
 import * as React from 'react';
 import type { Placement, RenderDOMFunc } from './BaseSelect';
 
 const getBuiltInPlacements = (
-  dropdownMatchSelectWidth: number | boolean,
+  popupMatchSelectWidth: number | boolean,
 ): Record<string, AlignType> => {
   // Enable horizontal overflow auto-adjustment when a custom dropdown width is provided
-  const adjustX = dropdownMatchSelectWidth === true ? 0 : 1;
+  const adjustX = popupMatchSelectWidth === true ? 0 : 1;
   return {
     bottomLeft: {
       points: ['tl', 'bl'],
@@ -64,19 +67,20 @@ export interface SelectTriggerProps {
   transitionName?: string;
   placement?: Placement;
   builtinPlacements?: BuildInPlacements;
-  dropdownStyle: React.CSSProperties;
-  dropdownClassName: string;
+  popupStyle: React.CSSProperties;
+  popupClassName: string;
   direction: string;
-  dropdownMatchSelectWidth?: boolean | number;
-  dropdownRender?: (menu: React.ReactElement) => React.ReactElement;
+  popupMatchSelectWidth?: boolean | number;
+  popupRender?: (menu: React.ReactElement) => React.ReactElement;
   getPopupContainer?: RenderDOMFunc;
-  dropdownAlign: AlignType;
+  popupAlign: AlignType;
   empty: boolean;
 
-  getTriggerDOMNode: () => HTMLElement;
   onPopupVisibleChange?: (visible: boolean) => void;
 
   onPopupMouseEnter: () => void;
+  onPopupMouseDown: React.MouseEventHandler<HTMLDivElement>;
+  onPopupBlur?: React.FocusEventHandler<HTMLDivElement>;
 }
 
 const SelectTrigger: React.ForwardRefRenderFunction<RefTriggerProps, SelectTriggerProps> = (
@@ -91,62 +95,65 @@ const SelectTrigger: React.ForwardRefRenderFunction<RefTriggerProps, SelectTrigg
     popupElement,
     animation,
     transitionName,
-    dropdownStyle,
-    dropdownClassName,
+    popupStyle,
+    popupClassName,
     direction = 'ltr',
     placement,
     builtinPlacements,
-    dropdownMatchSelectWidth,
-    dropdownRender,
-    dropdownAlign,
+    popupMatchSelectWidth,
+    popupRender,
+    popupAlign,
     getPopupContainer,
     empty,
-    getTriggerDOMNode,
     onPopupVisibleChange,
     onPopupMouseEnter,
+    onPopupMouseDown,
+    onPopupBlur,
     ...restProps
   } = props;
 
-  const dropdownPrefixCls = `${prefixCls}-dropdown`;
+  // We still use `dropdown` className to keep compatibility
+  // This is used for:
+  // 1. Styles
+  // 2. Animation
+  // 3. Theme customization
+  // Please do not modify this since it's a breaking change
+  const popupPrefixCls = `${prefixCls}-dropdown`;
 
   let popupNode = popupElement;
-  if (dropdownRender) {
-    popupNode = dropdownRender(popupElement);
+  if (popupRender) {
+    popupNode = popupRender(popupElement);
   }
 
   const mergedBuiltinPlacements = React.useMemo(
-    () => builtinPlacements || getBuiltInPlacements(dropdownMatchSelectWidth),
-    [builtinPlacements, dropdownMatchSelectWidth],
+    () => builtinPlacements || getBuiltInPlacements(popupMatchSelectWidth),
+    [builtinPlacements, popupMatchSelectWidth],
   );
 
   // ===================== Motion ======================
-  const mergedTransitionName = animation ? `${dropdownPrefixCls}-${animation}` : transitionName;
+  const mergedTransitionName = animation ? `${popupPrefixCls}-${animation}` : transitionName;
 
   // =================== Popup Width ===================
-  const isNumberPopupWidth = typeof dropdownMatchSelectWidth === 'number';
+  const isNumberPopupWidth = typeof popupMatchSelectWidth === 'number';
 
   const stretch = React.useMemo(() => {
-    if (isNumberPopupWidth) {
-      return null;
-    }
+    return popupMatchSelectWidth === false || isNumberPopupWidth ? 'minWidth' : 'width';
+  }, [popupMatchSelectWidth, isNumberPopupWidth]);
 
-    return dropdownMatchSelectWidth === false ? 'minWidth' : 'width';
-  }, [dropdownMatchSelectWidth, isNumberPopupWidth]);
-
-  let popupStyle = dropdownStyle;
+  let mergedPopupStyle = popupStyle;
 
   if (isNumberPopupWidth) {
-    popupStyle = {
+    mergedPopupStyle = {
       ...popupStyle,
-      width: dropdownMatchSelectWidth,
+      width: popupMatchSelectWidth,
     };
   }
 
   // ======================= Ref =======================
-  const popupRef = React.useRef<HTMLDivElement>(null);
+  const triggerPopupRef = React.useRef<TriggerRef>(null);
 
   React.useImperativeHandle(ref, () => ({
-    getPopupElement: () => popupRef.current,
+    getPopupElement: () => triggerPopupRef.current?.popupElement,
   }));
 
   return (
@@ -156,22 +163,20 @@ const SelectTrigger: React.ForwardRefRenderFunction<RefTriggerProps, SelectTrigg
       hideAction={onPopupVisibleChange ? ['click'] : []}
       popupPlacement={placement || (direction === 'rtl' ? 'bottomRight' : 'bottomLeft')}
       builtinPlacements={mergedBuiltinPlacements}
-      prefixCls={dropdownPrefixCls}
-      popupTransitionName={mergedTransitionName}
+      prefixCls={popupPrefixCls}
+      popupMotion={{ motionName: mergedTransitionName }}
       popup={
-        <div ref={popupRef} onMouseEnter={onPopupMouseEnter}>
+        <div onMouseEnter={onPopupMouseEnter} onMouseDown={onPopupMouseDown} onBlur={onPopupBlur}>
           {popupNode}
         </div>
       }
+      ref={triggerPopupRef}
       stretch={stretch}
-      popupAlign={dropdownAlign}
+      popupAlign={popupAlign}
       popupVisible={visible}
       getPopupContainer={getPopupContainer}
-      popupClassName={classNames(dropdownClassName, {
-        [`${dropdownPrefixCls}-empty`]: empty,
-      })}
-      popupStyle={popupStyle}
-      getTriggerDOMNode={getTriggerDOMNode}
+      popupClassName={clsx(popupClassName, { [`${popupPrefixCls}-empty`]: empty })}
+      popupStyle={mergedPopupStyle}
       onPopupVisibleChange={onPopupVisibleChange}
     >
       {children}

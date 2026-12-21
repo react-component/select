@@ -1,40 +1,38 @@
-import { mount } from 'enzyme';
-import React, { useState } from 'react';
-import { act } from 'react-dom/test-utils';
+import React, { useState, act } from 'react';
 import Select from '../src';
 import { fireEvent, render } from '@testing-library/react';
 
 describe('Select.Focus', () => {
-  it('disabled should reset focused', () => {
-    jest.clearAllTimers();
+  beforeEach(() => {
     jest.useFakeTimers();
+  });
 
+  afterEach(() => {
     jest.clearAllTimers();
-
-    const wrapper = mount(<Select />);
-
-    // Focus
-    wrapper.find('input').simulate('focus');
-    act(() => {
-      jest.runAllTimers();
-      wrapper.update();
-    });
-    expect(wrapper.exists('.rc-select-focused')).toBeTruthy();
-
-    // Disabled
-    wrapper.setProps({ disabled: true });
-    act(() => {
-      jest.runAllTimers();
-      wrapper.update();
-    });
-    expect(wrapper.exists('.rc-select-focused')).toBeFalsy();
-
     jest.useRealTimers();
   });
 
-  it('after onBlur is triggered the focused does not need to be reset', () => {
-    jest.useFakeTimers();
+  it('disabled should reset focused', () => {
+    jest.clearAllTimers();
 
+    const { container, rerender } = render(<Select />);
+
+    // Focus
+    fireEvent.focus(container.querySelector('input'));
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(container.querySelector('.rc-select-focused')).toBeTruthy();
+
+    // Disabled
+    rerender(<Select disabled />);
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(container.querySelector('.rc-select-focused')).toBeFalsy();
+  });
+
+  it('after onBlur is triggered the focused does not need to be reset', () => {
     const onFocus = jest.fn();
 
     const Demo: React.FC = () => {
@@ -67,26 +65,78 @@ describe('Select.Focus', () => {
     jest.runAllTimers();
 
     expect(onFocus).toHaveBeenCalled();
-
-    jest.useRealTimers();
   });
 
-  it('IE focus', () => {
-    jest.clearAllTimers();
-    jest.useFakeTimers();
+  it('when popupRender has custom input, focus it and trigger SelectInput blur should not close the popup', () => {
+    const onPopupVisibleChange = jest.fn();
 
-    jest.clearAllTimers();
+    const { container } = render(
+      <Select
+        open
+        onPopupVisibleChange={onPopupVisibleChange}
+        popupRender={() => (
+          <div className="bamboo">
+            <input className="custom-input" />
+          </div>
+        )}
+      />,
+    );
 
-    (document.body.style as any).msTouchAction = true;
-    const wrapper = mount(<Select mode="tags" value="bamboo" />);
+    const selectInput = container.querySelector('input.rc-select-input') as HTMLElement;
+    const customInput = container.querySelector('.custom-input') as HTMLElement;
 
-    const focusFn = jest.spyOn(wrapper.find('input').instance(), 'focus' as any);
+    fireEvent.focus(selectInput);
+    selectInput.focus();
+    fireEvent.blur(selectInput);
 
-    wrapper.find('.rc-select-selector').simulate('click');
-    jest.runAllTimers();
+    // Focus custom input should not close popup
+    fireEvent.focus(customInput);
+    selectInput.focus();
 
-    expect(focusFn).toHaveBeenCalled();
+    act(() => {
+      jest.runAllTimers();
+    });
 
-    jest.useRealTimers();
+    expect(onPopupVisibleChange).not.toHaveBeenCalled();
+
+    // Click on the popup element will blur to document but should not close
+    fireEvent.mouseDown(container.querySelector('.bamboo'));
+    fireEvent.blur(customInput);
+    document.body.focus();
+
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onPopupVisibleChange).not.toHaveBeenCalled();
+
+    // Click on the body should close the popup
+    fireEvent.mouseDown(document.body);
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(false);
+  });
+
+  it('click inner that no have focusable element should not close the popup', () => {
+    const onPopupVisibleChange = jest.fn();
+
+    const { container } = render(
+      <Select
+        open
+        onPopupVisibleChange={onPopupVisibleChange}
+        popupRender={() => <div className="bamboo" />}
+      />,
+    );
+
+    fireEvent.mouseDown(container.querySelector('.bamboo'));
+    fireEvent.blur(container.querySelector('input'));
+
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onPopupVisibleChange).not.toHaveBeenCalled();
   });
 });

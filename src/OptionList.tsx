@@ -1,11 +1,6 @@
-import classNames from 'classnames';
-import KeyCode from 'rc-util/lib/KeyCode';
-import useMemo from 'rc-util/lib/hooks/useMemo';
-import omit from 'rc-util/lib/omit';
-import pickAttrs from 'rc-util/lib/pickAttrs';
-import type { ListRef } from 'rc-virtual-list';
-import List from 'rc-virtual-list';
-import type { ScrollConfig } from 'rc-virtual-list/lib/List';
+import { clsx } from 'clsx';
+import { isReactRenderable, KeyCode, omit, pickAttrs, useMemo } from '@rc-component/util';
+import List, { type ListRef, type ScrollConfig } from '@rc-component/virtual-list';
 import * as React from 'react';
 import { useEffect } from 'react';
 import type { BaseOptionType, RawValueType } from './Select';
@@ -13,7 +8,9 @@ import SelectContext from './SelectContext';
 import TransBtn from './TransBtn';
 import useBaseProps from './hooks/useBaseProps';
 import type { FlattenOptionData } from './interface';
+import { getNextActiveIndex } from './utils/keyUtil';
 import { isPlatformMac } from './utils/platformUtil';
+import { isValidCount } from './utils/valueUtil';
 
 // export interface OptionListProps<OptionsType extends object[]> {
 export type OptionListProps = Record<string, never>;
@@ -43,6 +40,8 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     toggleOpen,
     notFoundContent,
     onPopupScroll,
+    showScrollBar,
+    lockOptions,
   } = useBaseProps();
   const {
     maxCount,
@@ -58,22 +57,24 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     listHeight,
     listItemHeight,
     optionRender,
+    classNames: contextClassNames,
+    styles: contextStyles,
   } = React.useContext(SelectContext);
 
   const itemPrefixCls = `${prefixCls}-item`;
 
   const memoFlattenOptions = useMemo(
     () => flattenOptions,
-    [open, flattenOptions],
-    (prev, next) => next[0] && prev[1] !== next[1],
+    [open, lockOptions],
+    (prev, next) => next[0] && !next[1],
   );
 
   // =========================== List ===========================
   const listRef = React.useRef<ListRef>(null);
 
   const overMaxCount = React.useMemo<boolean>(
-    () => multiple && typeof maxCount !== 'undefined' && rawValues.size >= maxCount,
-    [multiple, maxCount, rawValues.size],
+    () => multiple && isValidCount(maxCount) && rawValues?.size >= maxCount,
+    [multiple, maxCount, rawValues?.size],
   );
 
   const onListMouseDown: React.MouseEventHandler<HTMLDivElement> = (event) => {
@@ -81,10 +82,19 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
   };
 
   const scrollIntoView = (args: number | ScrollConfig) => {
-    if (listRef.current) {
-      listRef.current.scrollTo(typeof args === 'number' ? { index: args } : args);
-    }
+    listRef.current?.scrollTo(typeof args === 'number' ? { index: args } : args);
   };
+
+  // https://github.com/ant-design/ant-design/issues/34975
+  const isSelected = React.useCallback(
+    (value: RawValueType) => {
+      if (mode === 'combobox') {
+        return false;
+      }
+      return rawValues.has(value);
+    },
+    [mode, [...rawValues].toString(), rawValues.size],
+  );
 
   // ========================== Active ==========================
   const getEnabledActiveIndex = (index: number, offset: number = 1): number => {
@@ -95,7 +105,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
 
       const { group, data } = memoFlattenOptions[current] || {};
 
-      if (!group && !data?.disabled && !overMaxCount) {
+      if (!group && !data?.disabled && (isSelected(data.value) || !overMaxCount)) {
         return current;
       }
     }
@@ -123,10 +133,15 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     setActive(defaultActiveFirstOption !== false ? getEnabledActiveIndex(0) : -1);
   }, [memoFlattenOptions.length, searchValue]);
 
-  // https://github.com/ant-design/ant-design/issues/34975
-  const isSelected = React.useCallback(
-    (value: RawValueType) => rawValues.has(value) && mode !== 'combobox',
-    [mode, [...rawValues].toString(), rawValues.size],
+  // https://github.com/ant-design/ant-design/issues/48036
+  const isAriaSelected = React.useCallback(
+    (value: RawValueType) => {
+      if (mode === 'combobox') {
+        return String(value).toLowerCase() === searchValue.toLowerCase();
+      }
+      return rawValues.has(value);
+    },
+    [mode, searchValue, [...rawValues].toString(), rawValues.size],
   );
 
   // Auto scroll to item position in single mode
@@ -136,17 +151,22 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
      * `setActive` function will call root accessibility state update which makes re-render.
      * So we need to delay to let Input component trigger onChange first.
      */
-    const timeoutId = setTimeout(() => {
-      if (!multiple && open && rawValues.size === 1) {
-        const value: RawValueType = Array.from(rawValues)[0];
-        const index = memoFlattenOptions.findIndex(({ data }) => data.value === value);
+    let timeoutId: NodeJS.Timeout;
 
-        if (index !== -1) {
-          setActive(index);
+    if (!multiple && open && rawValues.size === 1) {
+      const value: RawValueType = Array.from(rawValues)[0];
+      // Scroll to the option closest to the searchValue if searching.
+      const index = memoFlattenOptions.findIndex(({ data }) =>
+        searchValue ? String(data.value).startsWith(searchValue) : data.value === value,
+      );
+
+      if (index !== -1) {
+        setActive(index);
+        timeoutId = setTimeout(() => {
           scrollIntoView(index);
-        }
+        });
       }
-    });
+    }
 
     // Force trigger scrollbar visible when open
     if (open) {
@@ -192,7 +212,10 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
           }
 
           if (offset !== 0) {
-            const nextActiveIndex = getEnabledActiveIndex(activeIndex + offset, offset);
+            const nextActiveIndex = getEnabledActiveIndex(
+              getNextActiveIndex(activeIndex, offset),
+              offset,
+            );
             scrollIntoView(nextActiveIndex);
             setActive(nextActiveIndex, true);
           }
@@ -200,11 +223,16 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
           break;
         }
 
-        // >>> Select
+        // >>> Select (Tab / Enter)
+        case KeyCode.TAB:
         case KeyCode.ENTER: {
           // value
           const item = memoFlattenOptions[activeIndex];
-          if (item && !item?.data?.disabled && !overMaxCount) {
+          if (!item || item.data.disabled) {
+            return onSelectValue(undefined);
+          }
+
+          if (!overMaxCount || rawValues.has(item.value)) {
             onSelectValue(item.value);
           } else {
             onSelectValue(undefined);
@@ -232,6 +260,29 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
       scrollIntoView(index);
     },
   }));
+
+  // `optionPositions`: skip group headers to match native <select> announcements with <optgroup>
+  // `itemGroups`: owning group header of each option, so lookups stay O(1) while rendering
+  const [optionPositions, itemGroups] = React.useMemo(() => {
+    let count = 0;
+    let group: FlattenOptionData<BaseOptionType> | null = null;
+
+    const positions: number[] = [];
+    const groups: (FlattenOptionData<BaseOptionType> | null)[] = [];
+
+    memoFlattenOptions.forEach((item) => {
+      if (item.group) {
+        group = item;
+        positions.push(count);
+        groups.push(null);
+      } else {
+        positions.push((count += 1));
+        groups.push(item.groupOption ? group : null);
+      }
+    });
+
+    return [positions, groups] as const;
+  }, [memoFlattenOptions]);
 
   // ========================== Render ==========================
   if (memoFlattenOptions.length === 0) {
@@ -266,21 +317,64 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
       return null;
     }
     const itemData = item.data || {};
-    const { value } = itemData;
-    const { group } = item;
+    const { value, disabled } = itemData;
     const attrs = pickAttrs(itemData, true);
     const mergedLabel = getLabel(item);
-    return item ? (
+    return (
       <div
-        aria-label={typeof mergedLabel === 'string' && !group ? mergedLabel : null}
+        aria-label={isTitleType(mergedLabel) ? String(mergedLabel) : null}
+        aria-setsize={optionPositions[optionPositions.length - 1] ?? 0}
+        aria-posinset={optionPositions[index]}
         {...attrs}
         key={index}
         {...getItemAriaProps(item, index)}
-        aria-selected={isSelected(value)}
+        aria-selected={isAriaSelected(value)}
+        aria-disabled={disabled}
       >
         {value}
       </div>
-    ) : null;
+    );
+  };
+
+  // Nest options inside `role="group"` wrappers
+  const renderHiddenItems = () => {
+    const segments: {
+      group: FlattenOptionData<BaseOptionType> | null;
+      indexes: number[];
+    }[] = [];
+
+    [activeIndex - 1, activeIndex, activeIndex + 1].forEach((index) => {
+      const item = memoFlattenOptions[index];
+      if (!item || item.group) {
+        return;
+      }
+
+      const groupItem = itemGroups[index];
+      const lastSegment = segments[segments.length - 1];
+
+      if (lastSegment && lastSegment.group === groupItem) {
+        lastSegment.indexes.push(index);
+      } else {
+        segments.push({ group: groupItem, indexes: [index] });
+      }
+    });
+
+    return segments.map(({ group, indexes }) => {
+      if (!group) {
+        return indexes.map(renderItem);
+      }
+
+      const groupLabel = getLabel(group);
+      return (
+        <div
+          key={group.key}
+          role="group"
+          aria-label={group.data.title ?? (isTitleType(groupLabel) ? String(groupLabel) : null)}
+        >
+          {indexes.map(renderItem)}
+        </div>
+      );
+    });
   };
 
   const a11yProps = {
@@ -292,12 +386,11 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     <>
       {virtual && (
         <div {...a11yProps} style={{ height: 0, width: 0, overflow: 'hidden' }}>
-          {renderItem(activeIndex - 1)}
-          {renderItem(activeIndex)}
-          {renderItem(activeIndex + 1)}
+          {renderHiddenItems()}
         </div>
       )}
       <List<FlattenOptionData<BaseOptionType>>
+        prefixCls={`${prefixCls}-dropdown-list`}
         itemKey="key"
         ref={listRef}
         data={memoFlattenOptions}
@@ -309,6 +402,9 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
         virtual={virtual}
         direction={direction}
         innerProps={virtual ? null : a11yProps}
+        showScrollBar={showScrollBar}
+        className={contextClassNames?.popup?.list}
+        style={contextStyles?.popup?.list}
       >
         {(item, itemIndex) => {
           const { group, groupOption, data, label, value } = item;
@@ -320,7 +416,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
 
             return (
               <div
-                className={classNames(itemPrefixCls, `${itemPrefixCls}-group`)}
+                className={clsx(itemPrefixCls, `${itemPrefixCls}-group`, data.className)}
                 title={groupTitle}
               >
                 {label !== undefined ? label : key}
@@ -337,20 +433,29 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
           const mergedDisabled = disabled || (!selected && overMaxCount);
 
           const optionPrefixCls = `${itemPrefixCls}-option`;
-          const optionClassName = classNames(itemPrefixCls, optionPrefixCls, className, {
-            [`${optionPrefixCls}-grouped`]: groupOption,
-            [`${optionPrefixCls}-active`]: activeIndex === itemIndex && !mergedDisabled,
-            [`${optionPrefixCls}-disabled`]: mergedDisabled,
-            [`${optionPrefixCls}-selected`]: selected,
-          });
+
+          const optionClassName = clsx(
+            itemPrefixCls,
+            optionPrefixCls,
+            className,
+            contextClassNames?.popup?.listItem,
+            {
+              [`${optionPrefixCls}-grouped`]: groupOption,
+              [`${optionPrefixCls}-active`]: activeIndex === itemIndex && !mergedDisabled,
+              [`${optionPrefixCls}-disabled`]: mergedDisabled,
+              [`${optionPrefixCls}-selected`]: selected,
+            },
+          );
 
           const mergedLabel = getLabel(item);
 
           const iconVisible =
-            !menuItemSelectedIcon || typeof menuItemSelectedIcon === 'function' || selected;
+            !isReactRenderable(menuItemSelectedIcon) ||
+            typeof menuItemSelectedIcon === 'function' ||
+            selected;
 
           // https://github.com/ant-design/ant-design/issues/34145
-          const content = typeof mergedLabel === 'number' ? mergedLabel : mergedLabel || value;
+          const content = isReactRenderable(mergedLabel) ? mergedLabel : value;
           // https://github.com/ant-design/ant-design/issues/26717
           let optionTitle = isTitleType(content) ? content.toString() : undefined;
           if (title !== undefined) {
@@ -361,7 +466,8 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
             <div
               {...pickAttrs(passedProps)}
               {...(!virtual ? getItemAriaProps(item, itemIndex) : {})}
-              aria-selected={selected}
+              aria-selected={virtual ? undefined : isAriaSelected(value)}
+              aria-disabled={mergedDisabled}
               className={optionClassName}
               title={optionTitle}
               onMouseMove={() => {
@@ -375,7 +481,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
                   onSelectValue(value);
                 }
               }}
-              style={style}
+              style={{ ...contextStyles?.popup?.listItem, ...style }}
             >
               <div className={`${optionPrefixCls}-content`}>
                 {typeof optionRender === 'function'

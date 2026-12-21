@@ -1,3 +1,4 @@
 module.exports = {
-  snapshotSerializers: [require.resolve('enzyme-to-json/serializer')],
+  setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
+  collectCoverageFrom: ['src/**/*.{ts,tsx,js,jsx}'],
 };

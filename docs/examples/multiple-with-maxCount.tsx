@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select from 'rc-select';
+import Select from '@rc-component/select';
 import '../../assets/index.less';
 
 const Test: React.FC = () => {
@@ -14,6 +14,7 @@ const Test: React.FC = () => {
     <>
       <h2>Multiple with maxCount</h2>
       <Select
+        showSearch
         maxCount={4}
         mode="multiple"
         value={value}

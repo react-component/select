@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select, { Option } from 'rc-select';
+import Select, { Option } from '@rc-component/select';
 import '../../assets/index.less';
 
 const children: React.ReactNode[] = [];
@@ -99,7 +99,7 @@ class Test extends React.Component {
             style={{ width: 500 }}
             mode="multiple"
             loading={loading}
-            suffixIcon={suffixIcon}
+            suffix={suffixIcon}
             allowClear
             optionFilterProp="children"
             optionLabelProp="children"

@@ -29,13 +29,13 @@
  * - `combobox` mode not support `optionLabelProp`
  */
 
-import useMergedState from 'rc-util/lib/hooks/useMergedState';
-import warning from 'rc-util/lib/warning';
+import { isNonNullable, useControlledState, useId, warning } from '@rc-component/util';
 import * as React from 'react';
 import type {
   BaseSelectProps,
   BaseSelectPropsWithoutPrivate,
   BaseSelectRef,
+  BaseSelectSemanticName,
   DisplayInfoType,
   DisplayValueType,
   RenderNode,
@@ -48,13 +48,13 @@ import SelectContext from './SelectContext';
 import type { SelectContextProps } from './SelectContext';
 import useCache from './hooks/useCache';
 import useFilterOptions from './hooks/useFilterOptions';
-import useId from './hooks/useId';
 import useOptions from './hooks/useOptions';
 import useRefFunc from './hooks/useRefFunc';
 import type { FlattenOptionData } from './interface';
-import { hasValue, isComboNoValue, toArray } from './utils/commonUtil';
+import { isComboNoValue, toArray } from './utils/commonUtil';
 import { fillFieldNames, flattenOptions, injectPropsWithOption } from './utils/valueUtil';
 import warningProps, { warningNullOptions } from './utils/warningPropsUtil';
+import useSearchConfig from './hooks/useSearchConfig';
 
 const OMIT_DOM_PROPS = ['inputValue'];
 
@@ -70,8 +70,6 @@ export type RawValueType = string | number;
 export interface LabelInValueType {
   label: React.ReactNode;
   value: RawValueType;
-  /** @deprecated `key` is useless since it should always same as `value` */
-  key?: React.Key;
 }
 
 export type DraftValueType =
@@ -91,11 +89,13 @@ export interface FieldNames {
 
 export interface BaseOptionType {
   disabled?: boolean;
+  className?: string;
+  title?: string;
   [name: string]: any;
 }
 
 export interface DefaultOptionType extends BaseOptionType {
-  label: React.ReactNode;
+  label?: React.ReactNode;
   value?: string | number | null;
   children?: Omit<DefaultOptionType, 'children'>[];
 }
@@ -107,8 +107,20 @@ export type SelectHandler<ValueType, OptionType extends BaseOptionType = Default
 
 type ArrayElementType<T> = T extends (infer E)[] ? E : T;
 
-export interface SelectProps<ValueType = any, OptionType extends BaseOptionType = DefaultOptionType>
-  extends BaseSelectPropsWithoutPrivate {
+export type SemanticName = BaseSelectSemanticName;
+export type PopupSemantic = 'listItem' | 'list';
+export interface SearchConfig<OptionType> {
+  searchValue?: string;
+  autoClearSearchValue?: boolean;
+  onSearch?: (value: string) => void;
+  filterOption?: boolean | FilterFunc<OptionType>;
+  filterSort?: (optionA: OptionType, optionB: OptionType, info: { searchValue: string }) => number;
+  optionFilterProp?: string | string[];
+}
+export interface SelectProps<
+  ValueType = any,
+  OptionType extends BaseOptionType = DefaultOptionType,
+> extends Omit<BaseSelectPropsWithoutPrivate, 'showSearch'> {
   prefixCls?: string;
   id?: string;
 
@@ -116,17 +128,18 @@ export interface SelectProps<ValueType = any, OptionType extends BaseOptionType 
 
   // >>> Field Names
   fieldNames?: FieldNames;
-
-  // >>> Search
-  /** @deprecated Use `searchValue` instead */
-  inputValue?: string;
-  searchValue?: string;
-  onSearch?: (value: string) => void;
+  /**  @deprecated please use  showSearch.onSearch */
+  onSearch?: SearchConfig<OptionType>['onSearch'];
+  showSearch?: boolean | SearchConfig<OptionType>;
+  /**  @deprecated please use  showSearch.searchValue */
+  searchValue?: SearchConfig<OptionType>['searchValue'];
+  /**  @deprecated please use  showSearch.autoClearSearchValue */
   autoClearSearchValue?: boolean;
 
   // >>> Select
   onSelect?: SelectHandler<ArrayElementType<ValueType>, OptionType>;
   onDeselect?: SelectHandler<ArrayElementType<ValueType>, OptionType>;
+  onActive?: (value: ValueType) => void;
 
   // >>> Options
   /**
@@ -134,14 +147,18 @@ export interface SelectProps<ValueType = any, OptionType extends BaseOptionType 
    * In TreeSelect, `false` will highlight match item.
    * It's by design.
    */
-  filterOption?: boolean | FilterFunc<OptionType>;
-  filterSort?: (optionA: OptionType, optionB: OptionType) => number;
-  optionFilterProp?: string;
+  /**  @deprecated please use  showSearch.filterOption */
+  filterOption?: SearchConfig<OptionType>['filterOption'];
+  /**  @deprecated please use  showSearch.filterSort */
+  filterSort?: SearchConfig<OptionType>['filterSort'];
+  /**  @deprecated please use  showSearch.optionFilterProp */
+  optionFilterProp?: string | string[];
   optionLabelProp?: string;
+
   children?: React.ReactNode;
   options?: OptionType[];
   optionRender?: (
-    oriOption: FlattenOptionData<BaseOptionType>,
+    oriOption: FlattenOptionData<OptionType>,
     info: { index: number },
   ) => React.ReactNode;
   defaultActiveFirstOption?: boolean;
@@ -149,6 +166,7 @@ export interface SelectProps<ValueType = any, OptionType extends BaseOptionType 
   direction?: 'ltr' | 'rtl';
   listHeight?: number;
   listItemHeight?: number;
+  labelRender?: (props: LabelInValueType) => React.ReactNode;
 
   // >>> Icon
   menuItemSelectedIcon?: RenderNode;
@@ -158,7 +176,9 @@ export interface SelectProps<ValueType = any, OptionType extends BaseOptionType 
   value?: ValueType | null;
   defaultValue?: ValueType | null;
   maxCount?: number;
-  onChange?: (value: ValueType, option: OptionType | OptionType[]) => void;
+  onChange?: (value: ValueType, option?: OptionType | OptionType[]) => void;
+  classNames?: Partial<Record<SemanticName, string>>;
+  styles?: Partial<Record<SemanticName, React.CSSProperties>>;
 }
 
 function isRawValue(value: DraftValueType): value is RawValueType {
@@ -173,22 +193,20 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       prefixCls = 'rc-select',
       backfill,
       fieldNames,
-
       // Search
-      inputValue,
-      searchValue,
-      onSearch,
-      autoClearSearchValue = true,
+      showSearch,
+      searchValue: legacySearchValue,
+      onSearch: legacyOnSearch,
+      autoClearSearchValue: legacyAutoClearSearchValue,
+      filterOption: legacyFilterOption,
+      optionFilterProp: legacyOptionFilterProp,
+      filterSort: legacyFilterSort,
 
       // Select
       onSelect,
       onDeselect,
-      dropdownMatchSelectWidth = true,
-
-      // Options
-      filterOption,
-      filterSort,
-      optionFilterProp,
+      onActive,
+      popupMatchSelectWidth = true,
       optionLabelProp,
       options,
       optionRender,
@@ -199,6 +217,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       direction,
       listHeight = 200,
       listItemHeight = 20,
+      labelRender,
 
       // Value
       value,
@@ -206,9 +225,33 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       labelInValue,
       onChange,
       maxCount,
-
+      classNames,
+      styles,
       ...restProps
     } = props;
+
+    const searchProps = {
+      searchValue: legacySearchValue,
+      onSearch: legacyOnSearch,
+      autoClearSearchValue: legacyAutoClearSearchValue,
+      filterOption: legacyFilterOption,
+      optionFilterProp: legacyOptionFilterProp,
+      filterSort: legacyFilterSort,
+    };
+    const [mergedShowSearch, searchConfig] = useSearchConfig(showSearch, searchProps, mode);
+    const {
+      filterOption,
+      searchValue,
+      optionFilterProp,
+      filterSort,
+      onSearch,
+      autoClearSearchValue = true,
+    } = searchConfig;
+
+    const normalizedOptionFilterProp = React.useMemo(() => {
+      if (!optionFilterProp) return [];
+      return Array.isArray(optionFilterProp) ? optionFilterProp : [optionFilterProp];
+    }, [optionFilterProp]);
 
     const mergedId = useId(id);
     const multiple = isMultiple(mode);
@@ -234,17 +277,15 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
     );
 
     // =========================== Search ===========================
-    const [mergedSearchValue, setSearchValue] = useMergedState('', {
-      value: searchValue !== undefined ? searchValue : inputValue,
-      postState: (search) => search || '',
-    });
+    const [internalSearchValue, setSearchValue] = useControlledState('', searchValue);
+    const mergedSearchValue = internalSearchValue || '';
 
     // =========================== Option ===========================
     const parsedOptions = useOptions(
       options,
       children,
       mergedFieldNames,
-      optionFilterProp,
+      normalizedOptionFilterProp,
       optionLabelProp,
     );
     const { valueOptions, labelOptions, options: mergedOptions } = parsedOptions;
@@ -259,7 +300,6 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         return valueList.map((val) => {
           let rawValue: RawValueType;
           let rawLabel: React.ReactNode;
-          let rawKey: React.Key;
           let rawDisabled: boolean | undefined;
           let rawTitle: string;
 
@@ -267,9 +307,8 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           if (isRawValue(val)) {
             rawValue = val;
           } else {
-            rawKey = val.key;
             rawLabel = val.label;
-            rawValue = val.value ?? (rawKey as RawValueType);
+            rawValue = val.value;
           }
 
           const option = valueOptions.get(rawValue);
@@ -277,7 +316,6 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
             // Fill missing props
             if (rawLabel === undefined)
               rawLabel = option?.[optionLabelProp || mergedFieldNames.label];
-            if (rawKey === undefined) rawKey = option?.key ?? rawValue;
             rawDisabled = option?.disabled;
             rawTitle = option?.title;
 
@@ -298,7 +336,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           return {
             label: rawLabel,
             value: rawValue,
-            key: rawKey,
+            key: rawValue,
             disabled: rawDisabled,
             title: rawTitle,
           };
@@ -308,9 +346,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
     );
 
     // =========================== Values ===========================
-    const [internalValue, setInternalValue] = useMergedState(defaultValue, {
-      value,
-    });
+    const [internalValue, setInternalValue] = useControlledState(defaultValue, value);
 
     // Merged value with LabelValueType
     const rawLabeledValues = React.useMemo(() => {
@@ -333,19 +369,16 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       // https://github.com/ant-design/ant-design/issues/25057
       if (!mode && mergedValues.length === 1) {
         const firstValue = mergedValues[0];
-        if (
-          firstValue.value === null &&
-          (firstValue.label === null || firstValue.label === undefined)
-        ) {
+        if (firstValue.value === null && !isNonNullable(firstValue.label)) {
           return [];
         }
       }
 
       return mergedValues.map((item) => ({
         ...item,
-        label: item.label ?? item.value,
+        label: (typeof labelRender === 'function' ? labelRender(item) : item.label) ?? item.value,
       }));
-    }, [mode, mergedValues]);
+    }, [mode, mergedValues, labelRender]);
 
     /** Convert `displayValues` to raw value type set */
     const rawValues = React.useMemo(
@@ -356,7 +389,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
     React.useEffect(() => {
       if (mode === 'combobox') {
         const strValue = mergedValues[0]?.value;
-        setSearchValue(hasValue(strValue) ? String(strValue) : '');
+        setSearchValue(isNonNullable(strValue) ? String(strValue) : '');
       }
     }, [mergedValues]);
 
@@ -401,15 +434,21 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       mergedFieldNames,
       mergedSearchValue,
       mergedFilterOption,
-      optionFilterProp,
+      normalizedOptionFilterProp,
     );
 
     // Fill options with search value if needed
     const filledSearchOptions = React.useMemo(() => {
+      const hasItemMatchingSearch = (item: DefaultOptionType) => {
+        if (normalizedOptionFilterProp.length) {
+          return normalizedOptionFilterProp.some((prop) => item?.[prop] === mergedSearchValue);
+        }
+        return item?.value === mergedSearchValue;
+      };
       if (
         mode !== 'tags' ||
         !mergedSearchValue ||
-        filteredOptions.some((item) => item[optionFilterProp || 'value'] === mergedSearchValue)
+        filteredOptions.some((item) => hasItemMatchingSearch(item))
       ) {
         return filteredOptions;
       }
@@ -417,24 +456,42 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       if (filteredOptions.some((item) => item[mergedFieldNames.value] === mergedSearchValue)) {
         return filteredOptions;
       }
+      // Skip creating temp tag option if it matches a disabled option value
+      if (valueOptions.get(mergedSearchValue)?.disabled) {
+        return filteredOptions;
+      }
       // Fill search value as option
       return [createTagOption(mergedSearchValue), ...filteredOptions];
     }, [
       createTagOption,
-      optionFilterProp,
+      normalizedOptionFilterProp,
       mode,
       filteredOptions,
       mergedSearchValue,
       mergedFieldNames,
+      valueOptions,
     ]);
-
+    const sorter = (inputOptions: DefaultOptionType[]) => {
+      const sortedOptions = [...inputOptions].sort((a, b) =>
+        filterSort(a, b, { searchValue: mergedSearchValue }),
+      );
+      return sortedOptions.map((item) => {
+        if (Array.isArray(item.options)) {
+          return {
+            ...item,
+            options: item.options.length > 0 ? sorter(item.options) : item.options,
+          };
+        }
+        return item;
+      });
+    };
     const orderedFilteredOptions = React.useMemo(() => {
       if (!filterSort) {
         return filledSearchOptions;
       }
 
-      return [...filledSearchOptions].sort((a, b) => filterSort(a, b));
-    }, [filledSearchOptions, filterSort]);
+      return sorter(filledSearchOptions);
+    }, [filledSearchOptions, filterSort, mergedSearchValue]);
 
     const displayOptions = React.useMemo(
       () =>
@@ -456,7 +513,10 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         (labeledValues.length !== mergedValues.length ||
           labeledValues.some((newVal, index) => mergedValues[index]?.value !== newVal?.value))
       ) {
-        const returnValues = labelInValue ? labeledValues : labeledValues.map((v) => v.value);
+        const returnValues = labelInValue
+          ? labeledValues.map(({ label: l, value: v }) => ({ label: l, value: v }))
+          : labeledValues.map((v) => v.value);
+
         const returnOptions = labeledValues.map((v) =>
           injectPropsWithOption(getMixedOption(v.value)),
         );
@@ -500,6 +560,8 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
     const mergedDefaultActiveFirstOption =
       defaultActiveFirstOption !== undefined ? defaultActiveFirstOption : mode !== 'combobox';
 
+    const activeEventRef = React.useRef<Promise<void> | undefined>(undefined);
+
     const onActiveValue: OnActiveValue = React.useCallback(
       (active, index, { source = 'keyboard' } = {}) => {
         setAccessibilityIndex(index);
@@ -507,8 +569,17 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         if (backfill && mode === 'combobox' && active !== null && source === 'keyboard') {
           setActiveValue(String(active));
         }
+
+        // Active will call multiple times.
+        // We only need trigger the last one.
+        const promise = Promise.resolve().then(() => {
+          if (activeEventRef.current === promise) {
+            onActive?.(active);
+          }
+        });
+        activeEventRef.current = promise;
       },
-      [backfill, mode],
+      [backfill, mode, onActive],
     );
 
     // ========================= OptionList =========================
@@ -520,7 +591,6 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
             ? {
                 label: option?.[mergedFieldNames.label],
                 value: val,
-                key: option?.key ?? val,
               }
             : val,
           injectPropsWithOption(option),
@@ -554,7 +624,6 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
 
       // Clean search value if single or configured
       if (mode === 'combobox') {
-        // setSearchValue(String(val));
         setActiveValue('');
       } else if (!isMultiple || autoClearSearchValue) {
         setSearchValue('');
@@ -585,6 +654,12 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         const formatted = (searchText || '').trim();
         // prevent empty tags from appearing when you click the Enter button
         if (formatted) {
+          // Skip disabled options in tags mode
+          if (valueOptions.get(formatted)?.disabled) {
+            setSearchValue('');
+            return;
+          }
+
           const newRawValues = Array.from(new Set<RawValueType>([...rawValues, formatted]));
           triggerChange(newRawValues);
           triggerSelect(formatted, true);
@@ -615,6 +690,11 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           .filter((val) => val !== undefined);
       }
 
+      // Filter out disabled option values in tags mode
+      if (mode === 'tags') {
+        patchValues = patchValues.filter((val) => !valueOptions.get(val)?.disabled);
+      }
+
       const newRawValues = Array.from(new Set<RawValueType>([...rawValues, ...patchValues]));
       triggerChange(newRawValues);
       newRawValues.forEach((newRawValue) => {
@@ -624,7 +704,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
 
     // ========================== Context ===========================
     const selectContext = React.useMemo<SelectContextProps>(() => {
-      const realVirtual = virtual !== false && dropdownMatchSelectWidth !== false;
+      const realVirtual = virtual !== false && popupMatchSelectWidth !== false;
       return {
         ...parsedOptions,
         flattenOptions: displayOptions,
@@ -641,6 +721,8 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         childrenAsData,
         maxCount,
         optionRender,
+        classNames,
+        styles,
       };
     }, [
       maxCount,
@@ -653,12 +735,14 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       rawValues,
       mergedFieldNames,
       virtual,
-      dropdownMatchSelectWidth,
+      popupMatchSelectWidth,
       direction,
       listHeight,
       listItemHeight,
       childrenAsData,
       optionRender,
+      classNames,
+      styles,
     ]);
 
     // ========================== Warning ===========================
@@ -680,23 +764,30 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           ref={ref}
           omitDomProps={OMIT_DOM_PROPS}
           mode={mode}
+          // >>> Style
+          classNames={classNames}
+          styles={styles}
           // >>> Values
           displayValues={displayValues}
           onDisplayValuesChange={onDisplayValuesChange}
+          maxCount={maxCount}
           // >>> Trigger
           direction={direction}
           // >>> Search
+          showSearch={mergedShowSearch}
           searchValue={mergedSearchValue}
           onSearch={onInternalSearch}
           autoClearSearchValue={autoClearSearchValue}
           onSearchSplit={onInternalSearchSplit}
-          dropdownMatchSelectWidth={dropdownMatchSelectWidth}
+          popupMatchSelectWidth={popupMatchSelectWidth}
           // >>> OptionList
           OptionList={OptionList}
           emptyOptions={!displayOptions.length}
           // >>> Accessibility
           activeValue={activeValue}
-          activeDescendantId={`${mergedId}_list_${accessibilityIndex}`}
+          activeDescendantId={
+            accessibilityIndex >= 0 ? `${mergedId}_list_${accessibilityIndex}` : undefined
+          }
         />
       </SelectContext.Provider>
     );

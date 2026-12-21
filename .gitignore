@@ -31,13 +31,15 @@ coverage
 yarn.lock
 es/
 package-lock.json
+pnpm-lock.yaml
 src/*.js
 src/*.map
 tslint.json
 tsconfig.test.json
-.prettierignore
 .doc
 .umi
 .dumi/tmp
 .dumi/tmp-test
 .dumi/tmp-production
+docs-dist
+.history

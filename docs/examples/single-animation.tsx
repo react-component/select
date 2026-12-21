@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select, { Option } from 'rc-select';
+import Select, { Option } from '@rc-component/select';
 import '../../assets/index.less';
 
 function onChange(value) {
@@ -21,7 +21,7 @@ const Test = () => (
         animation="slide-up"
         showSearch
         onChange={onChange}
-        dropdownStyle={{
+        popupStyle={{
           width: 'auto',
         }}
       >

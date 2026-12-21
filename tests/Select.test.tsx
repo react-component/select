@@ -1,15 +1,18 @@
-import { fireEvent, render as testingRender } from '@testing-library/react';
-import { mount, render } from 'enzyme';
-import KeyCode from 'rc-util/lib/KeyCode';
-import { spyElementPrototypes } from 'rc-util/lib/test/domHook';
-import { resetWarned } from 'rc-util/lib/warning';
-import VirtualList from 'rc-virtual-list';
-import type { ScrollConfig } from 'rc-virtual-list/lib/List';
-import React from 'react';
-import { act } from 'react-dom/test-utils';
+import type { LabelInValueType } from '@/Select';
+import {
+  createEvent,
+  fireEvent,
+  render,
+  render as testingRender,
+  act,
+} from '@testing-library/react';
+import { KeyCode, resetWarned, spyElementPrototypes } from '@rc-component/util';
+import type { ScrollConfig } from '@rc-component/virtual-list';
+import React, { StrictMode } from 'react';
 import type { SelectProps } from '../src';
 import Select, { OptGroup, Option, useBaseProps } from '../src';
-import type { BaseSelectRef } from '../src/BaseSelect';
+import BaseSelect from '../src/BaseSelect';
+import type { BaseSelectRef, RefOptionListProps } from '../src/BaseSelect';
 import allowClearTest from './shared/allowClearTest';
 import blurTest from './shared/blurTest';
 import focusTest from './shared/focusTest';
@@ -20,12 +23,24 @@ import {
   expectOpen,
   findSelection,
   injectRunAllTimers,
+  keyDown,
+  keyUp,
   selectItem,
   toggleOpen,
+  waitFakeTimer,
 } from './utils/common';
 
 describe('Select.Basic', () => {
   injectRunAllTimers(jest);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
 
   allowClearTest(undefined, '903');
   focusTest('single', {});
@@ -33,6 +48,31 @@ describe('Select.Basic', () => {
   keyDownTest('single');
   inputFilterTest('single');
   openControlledTest('single');
+
+  it('should trigger close event when clicking on Select with open, value and allowClear', async () => {
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select open value="1" allowClear onPopupVisibleChange={onPopupVisibleChange}>
+        <Option value="1">One</Option>
+        <Option value="2">Two</Option>
+      </Select>,
+    );
+
+    // Click on the Select should trigger close event
+    fireEvent.mouseDown(container.querySelector('.rc-select-clear'));
+    await waitFakeTimer();
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(false);
+  });
+
+  it('should defaultOpen work', () => {
+    const { container } = render(
+      <Select defaultOpen>
+        <Option value="1">One</Option>
+        <Option value="2">Two</Option>
+      </Select>,
+    );
+    expectOpen(container);
+  });
 
   describe('render', () => {
     function genSelect(props?: Partial<SelectProps>) {
@@ -60,8 +100,8 @@ describe('Select.Basic', () => {
     }
 
     it('renders correctly', () => {
-      const wrapper = render(genSelect());
-      expect(wrapper).toMatchSnapshot();
+      const { container } = render(genSelect());
+      expect(container.firstChild).toMatchSnapshot();
     });
 
     it('renders dropdown correctly', () => {
@@ -70,38 +110,37 @@ describe('Select.Basic', () => {
     });
 
     it('renders disabled select correctly', () => {
-      const wrapper = render(genSelect({ disabled: true }));
-      expect(wrapper).toMatchSnapshot();
+      const { container } = render(genSelect({ disabled: true }));
+      expect(container.firstChild).toMatchSnapshot();
     });
 
     it('renders data-attributes correctly', () => {
-      const wrapper = render(
+      const { container } = render(
         genSelect({
           'data-test': 'test-id',
           'data-id': '12345',
         } as any),
       );
-      expect(wrapper).toMatchSnapshot();
+      expect(container.firstChild).toMatchSnapshot();
     });
 
     it('renders aria-attributes correctly', () => {
-      const wrapper = render(
+      const { container } = render(
         genSelect({
           'aria-labelledby': 'test-id',
           'aria-label': 'some-label',
         }),
       );
-      expect(wrapper).toMatchSnapshot();
+      expect(container.firstChild).toMatchSnapshot();
     });
 
-    // [Legacy] Should not use `role` since it's meaningless
     it('renders role prop correctly', () => {
-      const wrapper = render(
+      const { container } = render(
         genSelect({
           role: 'button',
-        } as any),
+        }),
       );
-      expect(wrapper).toMatchSnapshot();
+      expect(container.firstChild).toMatchSnapshot();
     });
 
     it('should support fieldName', () => {
@@ -141,9 +180,9 @@ describe('Select.Basic', () => {
       );
 
       // these generate the same snapshots
-      expect(containerFirst.querySelector('.rc-virtual-list')).toMatchSnapshot();
-      expect(containerSecond.querySelector('.rc-virtual-list')).toMatchSnapshot();
-      expect(containerThird.querySelector('.rc-virtual-list')).toMatchSnapshot();
+      expect(containerFirst.querySelector('.rc-select-dropdown-list')).toMatchSnapshot();
+      expect(containerSecond.querySelector('.rc-select-dropdown-list')).toMatchSnapshot();
+      expect(containerThird.querySelector('.rc-select-dropdown-list')).toMatchSnapshot();
     });
   });
 
@@ -166,7 +205,7 @@ describe('Select.Basic', () => {
   });
 
   it('convert value to array', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select value="1" optionLabelProp="children">
         <OptGroup>
           <Option value="1" title="一">
@@ -176,14 +215,11 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    expect(wrapper.find('Selector').props().values).toEqual([
-      expect.objectContaining({ label: '1-label', value: '1' }),
-    ]);
-    expect(findSelection(wrapper).text()).toEqual('1-label');
+    expect(findSelection(container).textContent).toEqual('1-label');
   });
 
   it('convert defaultValue to array', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select defaultValue="1">
         <OptGroup>
           <Option value="1" title="一">
@@ -192,115 +228,167 @@ describe('Select.Basic', () => {
         </OptGroup>
       </Select>,
     );
-    expect(wrapper.find('Selector').props().values).toEqual([
-      expect.objectContaining({ value: '1' }),
-    ]);
-    expect(findSelection(wrapper).text()).toEqual('1');
+    expect(findSelection(container).textContent).toEqual('1');
   });
 
   it('not add open className when result is empty and no notFoundContent given', () => {
-    const wrapper = mount(<Select mode="combobox" notFoundContent={false} />);
-    toggleOpen(wrapper);
-    expectOpen(wrapper, false);
+    const { container } = render(<Select mode="combobox" notFoundContent={false} />);
+    toggleOpen(container);
+    expectOpen(container, false);
   });
 
   it('should show empty class', () => {
-    const wrapper1 = mount(
+    const wrapper1 = render(
       <Select open>
         <Select.Option value="bamboo">Bamboo</Select.Option>
       </Select>,
     );
-    expect(
-      wrapper1.find('.rc-select-dropdown').first().hasClass('rc-select-dropdown-empty'),
-    ).toBeFalsy();
+    expect(wrapper1.container.querySelector('.rc-select-dropdown')).not.toHaveClass(
+      'rc-select-dropdown-empty',
+    );
 
-    const wrapper2 = mount(<Select open />);
-    expect(
-      wrapper2.find('.rc-select-dropdown').first().hasClass('rc-select-dropdown-empty'),
-    ).toBeTruthy();
+    const wrapper2 = render(<Select open />);
+    expect(wrapper2.container.querySelector('.rc-select-dropdown')).toHaveClass(
+      'rc-select-dropdown-empty',
+    );
+  });
+
+  it('should add -content-has-search-value className when searching', () => {
+    const { container } = render(<Select showSearch />);
+    const input = container.querySelector('input')!;
+    fireEvent.change(input, { target: { value: 'test' } });
+    expect(container.querySelector('.rc-select-content-has-search-value')).toBeTruthy();
+  });
+
+  it('should add -content-has-option-style when option has style', () => {
+    const { container } = render(
+      <Select defaultValue="1">
+        <Option value="1" style={{ color: 'red' }}>
+          One
+        </Option>
+      </Select>,
+    );
+    expect(container.querySelector('.rc-select-content-has-option-style')).toBeTruthy();
+  });
+
+  it('should not add -content-has-value className when value is empty string', () => {
+    const { container } = render(
+      <Select value="">
+        <Option value="1">One</Option>
+      </Select>,
+    );
+    expect(container.querySelector('.rc-select-content-has-value')).toBeFalsy();
+  });
+
+  it('should add -content-has-value className when value is number 0', () => {
+    const { container } = render(
+      <Select value={0}>
+        <Option value={0}>0</Option>
+        <Option value={1}>1</Option>
+      </Select>,
+    );
+    expect(container.querySelector('.rc-select-content-has-value')).toBeTruthy();
+  });
+
+  it('should not add -content-has-value className when value is whitespace string', () => {
+    const { container } = render(
+      <Select value="  ">
+        <Option value="1">One</Option>
+      </Select>,
+    );
+    expect(container.querySelector('.rc-select-content-has-value')).toBeFalsy();
   });
 
   it('should default select the right option', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select defaultValue="2">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    toggleOpen(wrapper);
+    toggleOpen(container);
     expect(
-      wrapper.find('.rc-select-item-option-selected div.rc-select-item-option-content').text(),
+      container.querySelector('.rc-select-item-option-selected div.rc-select-item-option-content')
+        .textContent,
     ).toBe('2');
   });
 
   it('should can select multiple items', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select mode="multiple" value={['1', '2']}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
         <Option value="3">2</Option>
       </Select>,
     );
-    toggleOpen(wrapper);
+    toggleOpen(container);
     expect(
-      wrapper
-        .find('.rc-select-item-option-selected div.rc-select-item-option-content')
-        .map((node) => node.text()),
+      Array.from(
+        container.querySelectorAll(
+          '.rc-select-item-option-selected div.rc-select-item-option-content',
+        ),
+      ).map((node) => node.textContent),
     ).toEqual(['1', '2']);
   });
 
   it('should hide clear button', () => {
-    const wrapper1 = mount(
+    const { container: container1 } = render(
       <Select allowClear value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper1.find('.rc-select-clear-icon').length).toBeTruthy();
+    expect(container1.querySelector('.rc-select-clear')).toBeTruthy();
 
-    const wrapper2 = mount(
+    const { container: container2 } = render(
       <Select allowClear>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper2.find('.rc-select-clear-icon').length).toBeFalsy();
+    expect(container2.querySelector('.rc-select-clear')).toBeFalsy();
 
-    const wrapper3 = mount(
+    const { container: container3 } = render(
       <Select allowClear={{ clearIcon: <div className="custom-clear-icon">x</div> }} value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper3.find('.custom-clear-icon').length).toBeTruthy();
-    expect(wrapper3.find('.custom-clear-icon').text()).toBe('x');
+    expect(container3.querySelector('.custom-clear-icon')).toBeTruthy();
+    expect(container3.querySelector('.custom-clear-icon').textContent).toBe('x');
 
-    const wrapper4 = mount(
+    const { container: container4 } = render(
       <Select allowClear={{ clearIcon: <div className="custom-clear-icon">x</div> }}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper4.find('.custom-clear-icon').length).toBeFalsy();
+    expect(container4.querySelector('.custom-clear-icon')).toBeFalsy();
 
     resetWarned();
-    const wrapper5 = mount(
-      <Select allowClear clearIcon={<div className="custom-clear-icon">x</div>} value="1">
+    const { container: container5 } = render(
+      <Select allowClear={{ clearIcon: <div className="custom-clear-icon">x</div> }} value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper5.find('.custom-clear-icon').length).toBeTruthy();
-    expect(wrapper5.find('.custom-clear-icon').text()).toBe('x');
+    expect(container5.querySelector('.custom-clear-icon')).toBeTruthy();
+    expect(container5.querySelector('.custom-clear-icon').textContent).toBe('x');
 
-    const wrapper6 = mount(
-      <Select allowClear clearIcon={<div className="custom-clear-icon">x</div>}>
+    const { container: container6 } = render(
+      <Select allowClear={{ clearIcon: <div className="custom-clear-icon">x</div> }}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper6.find('.custom-clear-icon').length).toBeFalsy();
+    expect(container6.querySelector('.custom-clear-icon')).toBeFalsy();
+  });
+
+  it('should render numeric clear icon', () => {
+    const { container } = render(<Select allowClear clearIcon={0} value="1" />);
+
+    expect(container.querySelector('.rc-select-clear')).toHaveTextContent('0');
   });
 
   it('should direction rtl', () => {
@@ -309,10 +397,10 @@ describe('Select.Basic', () => {
       return <span className="direction">{direction}</span>;
     };
 
-    const wrapper = mount(
+    const { container } = render(
       <Select
         direction="rtl"
-        dropdownRender={(origin) => (
+        popupRender={(origin) => (
           <>
             <Hooker />
             {origin}
@@ -324,83 +412,148 @@ describe('Select.Basic', () => {
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper.find('Trigger').prop('popupPlacement')).toBe('bottomRight');
 
-    expect(wrapper.find('.direction').last().text()).toEqual('rtl');
+    expect(container.querySelector('.direction').textContent).toEqual('rtl');
   });
 
   it('should not response click event when select is disabled', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select disabled defaultValue="2">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    toggleOpen(wrapper);
-    expectOpen(wrapper, false);
+    toggleOpen(container);
+    expectOpen(container, false);
   });
 
   it('should show selected value in singleMode when close', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    expect(findSelection(wrapper).text()).toBe('1');
+    expect(findSelection(container).textContent).toBe('1');
   });
 
   it('search input should be editable initially', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch>
         <Option value="1">One</Option>
         <Option value="2">Two</Option>
       </Select>,
     );
-    expect(wrapper.find('input').getDOMNode().getAttribute('readonly')).toBeFalsy();
+    expect(container.querySelector('input').getAttribute('readonly')).toBeFalsy();
+  });
+
+  it('dynamic change icon should not trigger close', () => {
+    const Demo = () => {
+      const [open, setOpen] = React.useState(false);
+
+      return (
+        <Select
+          open={open}
+          onPopupVisibleChange={setOpen}
+          showSearch
+          suffix={
+            open ? (
+              <span className="bamboo" key="bamboo" />
+            ) : (
+              <span className="little" key="little" />
+            )
+          }
+        />
+      );
+    };
+
+    const { container } = render(<Demo />);
+    const suffix = container.querySelector('.little');
+
+    const mouseDownEvent = createEvent.mouseDown(suffix);
+
+    // First click on the element and re-render to remove the node
+    fireEvent(suffix, mouseDownEvent);
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    // Then popup to the window event (jsdom can not mock this. so we just fire directly)
+    fireEvent(window, mouseDownEvent);
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expectOpen(container);
+  });
+
+  it('should keep dropdown open when clicking inside popup to prevent accidental close', async () => {
+    const { container } = render(
+      <Select
+        popupRender={(origin) => (
+          <div className="popup-inner">
+            {origin}
+            <button className="little" />
+          </div>
+        )}
+      >
+        <Option value="1">One</Option>
+        <Option value="2">Two</Option>
+      </Select>,
+    );
+
+    toggleOpen(container);
+
+    fireEvent.mouseDown(container.querySelector('.little'));
+    fireEvent.blur(container.querySelector('input'));
+    fireEvent.focus(container.querySelector('.little'));
+
+    await waitFakeTimer();
+
+    expectOpen(container, true);
   });
 
   it('filter options by "value" prop by default', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch>
         <Option value="1">One</Option>
         <Option value="2">Two</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '1' } });
-    expect(wrapper.find('List').props().data.length).toBe(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('One');
+    fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe('One');
   });
 
   it('should filter options when filterOption is true', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch filterOption>
         <Option value="1">One</Option>
         <Option value="2">Two</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '2' } });
-    expect(wrapper.find('List').props().data.length).toBe(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('Two');
+    fireEvent.change(container.querySelector('input'), { target: { value: '2' } });
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe('Two');
   });
 
   it('should not filter options when filterOption is false', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select filterOption={false}>
         <Option value="1">One</Option>
         <Option value="2">Two</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '1' } });
-    expect(wrapper.find('List').props().data.length).toBe(2);
+    fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(2);
   });
 
   it('specify which prop to filter', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select optionFilterProp="label" showSearch>
         <Option value="1" label="One">
           1
@@ -411,14 +564,56 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: 'Two' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: 'Two' } });
 
-    expect(wrapper.find('List').props().data.length).toBe(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('2');
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe('2');
+  });
+
+  it('supports optionFilterProp as array for multiple field searching (value + pinyin)', () => {
+    const { container } = render(
+      <Select showSearch={{ optionFilterProp: ['value', 'pinyin'] }} style={{ width: 300 }}>
+        <Option value="张三" pinyin="zhangsan">
+          张三
+        </Option>
+        <Option value="李四" pinyin="lisi">
+          李四
+        </Option>
+        <Option value="王五" pinyin="wangwu">
+          王五
+        </Option>
+        <Option value="lisa" pinyin="lisa">
+          lisa
+        </Option>
+      </Select>,
+    );
+
+    const input = container.querySelector('input');
+
+    fireEvent.change(input, { target: { value: 'zhang' } });
+
+    let items = container.querySelectorAll('.rc-select-item-option-content');
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toBe('张三');
+
+    fireEvent.change(input, { target: { value: '王' } });
+
+    items = container.querySelectorAll('.rc-select-item-option-content');
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toBe('王五');
+
+    fireEvent.change(input, { target: { value: 'li' } });
+
+    items = container.querySelectorAll('.rc-select-item-option-content');
+    const texts = Array.from(items).map((item) => item.textContent);
+
+    expect(items).toHaveLength(2);
+    expect(texts).toContain('李四');
+    expect(texts).toContain('lisa');
   });
 
   it('filter array children', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select optionFilterProp="children" showSearch>
         <Option value="1" label="One">
           One{1}
@@ -429,21 +624,21 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: 'Two2' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: 'Two2' } });
 
-    expect(wrapper.find('List').props().data.length).toBe(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('Two2');
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe('Two2');
   });
 
   it('no search', () => {
-    const wrapper = render(
+    const { container } = render(
       <Select showSearch={false} value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    expect(wrapper).toMatchSnapshot();
+    expect(container.querySelector('input')).toHaveAttribute('readonly');
   });
 
   it('should contain falsy children', () => {
@@ -460,20 +655,20 @@ describe('Select.Basic', () => {
   });
 
   it('open dropdown on down key press', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('keyDown', { keyCode: 40 });
-    expectOpen(wrapper);
+    keyDown(container.querySelector('input'), KeyCode.DOWN);
+    expectOpen(container);
   });
 
   it('adds label to value', () => {
     const handleChange = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select onChange={handleChange} labelInValue optionLabelProp="children">
         <Option value="1" testprop="test">
           One
@@ -482,17 +677,17 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    toggleOpen(wrapper);
-    selectItem(wrapper);
+    toggleOpen(container);
+    selectItem(container);
     expect(handleChange).toHaveBeenCalledWith(
-      { key: '1', value: '1', label: 'One' },
+      { value: '1', label: 'One' },
       { children: 'One', key: null, testprop: 'test', value: '1' },
     );
   });
 
   it('give right option when use OptGroup', () => {
     const handleChange = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select onChange={handleChange} labelInValue optionLabelProp="children">
         <OptGroup label="grouplabel">
           <Option value="1" testprop="test">
@@ -503,62 +698,63 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    toggleOpen(wrapper);
-    selectItem(wrapper);
+    toggleOpen(container);
+    selectItem(container);
     expect(handleChange).toHaveBeenCalledWith(
-      { key: '1', label: 'One', value: '1' },
+      { label: 'One', value: '1' },
       { children: 'One', key: null, testprop: 'test', value: '1' },
     );
   });
 
   it('use label in props.value', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select labelInValue value={{ key: 1, label: 'One' }}>
         <Option value="2">Two</Option>
       </Select>,
     );
-    expect(findSelection(wrapper).text()).toEqual('One');
+    expect(findSelection(container).textContent).toEqual('One');
   });
 
   it('use label in props.defaultValue', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select labelInValue defaultValue={{ key: 1, label: 'One' }}>
         <Option value="2">Two</Option>
       </Select>,
     );
-    expect(findSelection(wrapper).text()).toEqual('One');
+    expect(findSelection(container).textContent).toEqual('One');
   });
 
   it('fires search event when user input', () => {
     const handleSearch = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch onSearch={handleSearch}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '1' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
     expect(handleSearch).toHaveBeenCalledWith('1');
 
-    wrapper.find('input').simulate('change', { target: { value: '' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: '' } });
+    expect(handleSearch).toHaveBeenCalledWith('');
   });
 
   it('not fires search event when user select', () => {
     const handleSearch = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch onSearch={handleSearch}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    toggleOpen(wrapper);
-    selectItem(wrapper);
+    toggleOpen(container);
+    selectItem(container);
     expect(handleSearch).not.toHaveBeenCalled();
   });
 
   it('not close when click on the input', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
@@ -566,8 +762,8 @@ describe('Select.Basic', () => {
     );
 
     for (let i = 0; i < 10; i += 1) {
-      wrapper.find('input').simulate('mousedown');
-      expectOpen(wrapper);
+      fireEvent.mouseDown(container.querySelector('input'));
+      expectOpen(container);
     }
   });
 
@@ -578,24 +774,24 @@ describe('Select.Basic', () => {
     jest.useFakeTimers();
 
     const handleSearch = jest.fn(() => console.trace());
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch onSearch={handleSearch}>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    wrapper.find('input').simulate('change', { target: { value: '1' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
     expect(handleSearch).toHaveBeenCalledTimes(1);
 
     // Not fire onSearch when value selected
     // https://github.com/ant-design/ant-design/pull/16235#issuecomment-487506523
-    selectItem(wrapper);
+    selectItem(container);
     expect(handleSearch).toHaveBeenCalledTimes(1);
 
     // Should trigger onBlur
-    wrapper.find('input').simulate('change', { target: { value: '3' } });
+    fireEvent.change(container.querySelector('input'), { target: { value: '3' } });
     expect(handleSearch).toHaveBeenCalledTimes(2);
-    wrapper.find('input').simulate('blur');
+    fireEvent.blur(container.querySelector('input'));
     jest.runAllTimers();
     expect(handleSearch).toHaveBeenCalledTimes(3);
 
@@ -608,7 +804,7 @@ describe('Select.Basic', () => {
       { text: 1, value: '=1' },
     ];
 
-    const wrapper = mount(
+    const { container } = render(
       <Select style={{ width: 120 }} open>
         {data.map((d) => (
           <Select.Option value={d.value} key={d.value}>
@@ -618,23 +814,23 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    expect(wrapper.find('.rc-select-item-option-content').first().text()).toEqual('0');
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toEqual('0');
   });
 
   describe('focus', () => {
     let handleFocus;
-    let wrapper;
+    let container: HTMLElement;
     beforeEach(() => {
       jest.useFakeTimers();
       handleFocus = jest.fn();
-      wrapper = mount(
+      ({ container } = render(
         <Select onFocus={handleFocus} showSearch={false}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
-      );
+      ));
 
-      wrapper.find('input').simulate('focus');
+      fireEvent.focus(container.querySelector('input'));
       jest.runAllTimers();
     });
 
@@ -648,31 +844,29 @@ describe('Select.Basic', () => {
     });
 
     it('set className', () => {
-      expect(wrapper.find('.rc-select').getDOMNode().className).toContain('-focus');
+      expect(container.querySelector('.rc-select').className).toContain('-focus');
     });
   });
 
   describe('click input will trigger focus', () => {
     let handleFocus: jest.Mock;
-    let wrapper;
+    let container: HTMLElement;
     beforeEach(() => {
       jest.useFakeTimers();
       handleFocus = jest.fn();
-      wrapper = mount(
+      ({ container } = render(
         <Select onFocus={handleFocus}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
-      );
+      ));
 
-      const focusSpy = jest.spyOn(wrapper.find('input').instance(), 'focus');
+      const focusSpy = jest.spyOn(container.querySelector('input'), 'focus');
 
-      wrapper.find('.rc-select-selector').simulate('mousedown');
-      wrapper.find('.rc-select-selector').simulate('click');
+      fireEvent.mouseDown(container.querySelector('.rc-select'));
+      fireEvent.click(container.querySelector('.rc-select'));
       expect(focusSpy).toHaveBeenCalled();
 
-      // We should mock trigger focus event since it not work in jsdom
-      wrapper.find('input').simulate('focus');
       jest.runAllTimers();
     });
 
@@ -682,23 +876,23 @@ describe('Select.Basic', () => {
 
     it('fires focus event', () => {
       expect(handleFocus).toHaveBeenCalled();
-      expect(handleFocus.mock.calls.length).toBe(1);
+      expect(handleFocus.mock.calls).toHaveLength(1);
     });
 
     it('set className', () => {
-      expect(wrapper.find('.rc-select').getDOMNode().className).toContain('-focus');
+      expect(container.querySelector('.rc-select').className).toContain('-focus');
     });
 
     it('focus input when placeholder is clicked', () => {
-      const selectWrapper = mount(
+      const { container: container1 } = render(
         <Select placeholder="xxxx">
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
       );
-      const inputSpy = jest.spyOn(selectWrapper.find('input').instance(), 'focus' as any);
-      selectWrapper.find('.rc-select-selection-placeholder').simulate('mousedown');
-      selectWrapper.find('.rc-select-selection-placeholder').simulate('click');
+      const inputSpy = jest.spyOn(container1.querySelector('input'), 'focus');
+      fireEvent.mouseDown(container1.querySelector('.rc-select-placeholder'));
+      fireEvent.click(container1.querySelector('.rc-select-placeholder'));
       expect(inputSpy).toHaveBeenCalled();
     });
   });
@@ -706,14 +900,14 @@ describe('Select.Basic', () => {
   describe('blur', () => {
     let handleChange;
     let handleBlur;
-    let wrapper;
+    let container: HTMLElement;
 
     beforeEach(() => {
       jest.useFakeTimers();
 
       handleChange = jest.fn();
       handleBlur = jest.fn();
-      wrapper = mount(
+      ({ container } = render(
         <Select onChange={handleChange} onBlur={handleBlur} showSearch optionLabelProp="children">
           <Option value={1} key={1}>
             1-text
@@ -722,11 +916,11 @@ describe('Select.Basic', () => {
             2-text
           </Option>
         </Select>,
-      );
+      ));
 
-      wrapper.find('input').simulate('focus');
-      wrapper.find('input').simulate('change', { target: { value: '1' } });
-      wrapper.find('input').simulate('blur');
+      fireEvent.focus(container.querySelector('input'));
+      fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
+      fireEvent.blur(container.querySelector('input'));
 
       jest.runAllTimers();
     });
@@ -740,145 +934,189 @@ describe('Select.Basic', () => {
     });
 
     it('set className', () => {
-      expect(wrapper.find('.rc-select').getDOMNode().className).not.toContain('-focus');
+      expect(container.querySelector('.rc-select').className).not.toContain('-focus');
     });
 
     // Fix https://github.com/ant-design/ant-design/issues/6342
     it('should be close when blur Select[showSearch=false]', () => {
-      wrapper = mount(
+      ({ container } = render(
         <Select showSearch={false}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
-      );
-      toggleOpen(wrapper);
-      wrapper.find('input').simulate('blur');
-      jest.runAllTimers();
-      wrapper.update();
-      expectOpen(wrapper, false);
+      ));
+      toggleOpen(container);
+      fireEvent.blur(container.querySelector('input'));
+      act(() => {
+        // Force trigger blur to active to document.body
+        container.querySelector('input').blur();
+        jest.runAllTimers();
+      });
+      expectOpen(container, false);
     });
 
     // Fix https://github.com/ant-design/ant-design/issues/7720
     it('should not trigger onFocus/onBlur when select is disabled', () => {
       const onFocus = jest.fn();
       const onBlur = jest.fn();
-      wrapper = mount(
+      ({ container } = render(
         <Select onFocus={onFocus} onBlur={onBlur} disabled>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
-      );
+      ));
       jest.useFakeTimers();
-      wrapper.find('input').simulate('focus');
-      wrapper.find('input').simulate('blur');
-      jest.runAllTimers();
+      fireEvent.focus(container.querySelector('input'));
+      fireEvent.blur(container.querySelector('input'));
+      act(() => {
+        jest.runAllTimers();
+      });
       expect(onFocus).not.toHaveBeenCalled();
       expect(onBlur).not.toHaveBeenCalled();
     });
   });
 
   [KeyCode.ENTER, KeyCode.DOWN].forEach((keyCode) => {
-    it('open on key press', () => {
-      const wrapper = mount(<Select />);
-      wrapper.find('input').simulate('keyDown', { keyCode });
-      expectOpen(wrapper);
+    it(`open on key press: ${keyCode}`, () => {
+      const { container } = render(<Select />);
+      keyDown(container.querySelector('input'), keyCode);
+      expectOpen(container);
     });
   });
 
   it('close on ESC', () => {
+    jest.useFakeTimers();
+
     const onKeyDown = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <div onKeyDown={onKeyDown}>
         <Select />
       </div>,
     );
-    toggleOpen(wrapper);
-    wrapper
-      .find('input')
-      .simulate('change', { target: { value: 'foo' } })
-      .simulate('keyDown', { which: KeyCode.ESC });
+    toggleOpen(container);
 
-    wrapper.update();
+    const inputEle = container.querySelector('input');
+    fireEvent.change(inputEle, { target: { value: 'foo' } });
+    keyDown(inputEle, KeyCode.ESC);
+    act(() => {
+      jest.runAllTimers();
+    });
 
-    expect(wrapper.find('input').props().value).toBe('');
-    expectOpen(wrapper, false);
+    expect(inputEle.value).toBe('');
+    expectOpen(container, false);
     expect(onKeyDown).toHaveBeenCalledTimes(0);
 
     // should keep propagation when optionList is closed
-    wrapper.simulate('keyDown', { which: KeyCode.ESC });
-    wrapper.update();
+    keyDown(inputEle, KeyCode.ESC);
+    act(() => {
+      jest.runAllTimers();
+    });
     expect(onKeyDown).toHaveBeenCalledTimes(1);
+
+    jest.useRealTimers();
   });
 
   it('not open when system key down', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    wrapper
-      .find('input')
-      .simulate('keyDown', { which: KeyCode.ESC })
-      .simulate('keyDown', { which: KeyCode.SHIFT })
-      .simulate('keyDown', { which: KeyCode.BACKSPACE })
-      .simulate('keyDown', { which: KeyCode.TAB })
-      .simulate('keyDown', { which: KeyCode.WIN_KEY })
-      .simulate('keyDown', { which: KeyCode.ALT })
-      .simulate('keyDown', { which: KeyCode.META })
-      .simulate('keyDown', { which: KeyCode.WIN_KEY_RIGHT })
-      .simulate('keyDown', { which: KeyCode.CTRL })
-      .simulate('keyDown', { which: KeyCode.SEMICOLON })
-      .simulate('keyDown', { which: KeyCode.EQUALS })
-      .simulate('keyDown', { which: KeyCode.CAPS_LOCK })
-      .simulate('keyDown', { which: KeyCode.CONTEXT_MENU })
-      .simulate('keyDown', { which: KeyCode.F1 })
-      .simulate('keyDown', { which: KeyCode.F2 })
-      .simulate('keyDown', { which: KeyCode.F3 })
-      .simulate('keyDown', { which: KeyCode.F4 })
-      .simulate('keyDown', { which: KeyCode.F5 })
-      .simulate('keyDown', { which: KeyCode.F6 })
-      .simulate('keyDown', { which: KeyCode.F7 })
-      .simulate('keyDown', { which: KeyCode.F8 })
-      .simulate('keyDown', { which: KeyCode.F9 })
-      .simulate('keyDown', { which: KeyCode.F10 })
-      .simulate('keyDown', { which: KeyCode.F11 })
-      .simulate('keyDown', { which: KeyCode.F12 });
-    expectOpen(wrapper, false);
+    const inputEle = container.querySelector('input');
 
-    wrapper.find('input').simulate('keyDown', { which: KeyCode.NUM_ONE });
-    expectOpen(wrapper, true);
+    keyDown(inputEle, KeyCode.ESC);
+    keyDown(inputEle, KeyCode.SHIFT);
+    keyDown(inputEle, KeyCode.BACKSPACE);
+    keyDown(inputEle, KeyCode.TAB);
+    keyDown(inputEle, KeyCode.WIN_KEY);
+    keyDown(inputEle, KeyCode.ALT);
+    keyDown(inputEle, KeyCode.META);
+    keyDown(inputEle, KeyCode.WIN_KEY_RIGHT);
+    keyDown(inputEle, KeyCode.CTRL);
+    keyDown(inputEle, KeyCode.SEMICOLON);
+    keyDown(inputEle, KeyCode.EQUALS);
+    keyDown(inputEle, KeyCode.CAPS_LOCK);
+    keyDown(inputEle, KeyCode.CONTEXT_MENU);
+    keyDown(inputEle, KeyCode.F1);
+    keyDown(inputEle, KeyCode.F2);
+    keyDown(inputEle, KeyCode.F3);
+    keyDown(inputEle, KeyCode.F4);
+    keyDown(inputEle, KeyCode.F5);
+    keyDown(inputEle, KeyCode.F6);
+    keyDown(inputEle, KeyCode.F7);
+    keyDown(inputEle, KeyCode.F8);
+    keyDown(inputEle, KeyCode.F9);
+    keyDown(inputEle, KeyCode.F10);
+    keyDown(inputEle, KeyCode.F11);
+    keyDown(inputEle, KeyCode.F12);
+    expectOpen(container, false);
+
+    keyDown(inputEle, KeyCode.NUM_ONE);
+    expectOpen(container, true);
+  });
+
+  it('not open on browser hotkeys with modifier keys', () => {
+    const { container } = render(
+      <Select>
+        <Option value="1">1</Option>
+        <Option value="2">2</Option>
+      </Select>,
+    );
+
+    const inputEle = container.querySelector('input');
+
+    // Ctrl+key combinations (e.g., Ctrl+F for find, Ctrl+S for save)
+    keyDown(inputEle, KeyCode.F, { ctrlKey: true });
+    expectOpen(container, false);
+
+    keyDown(inputEle, KeyCode.S, { ctrlKey: true });
+    expectOpen(container, false);
+
+    // Alt+key combinations
+    keyDown(inputEle, KeyCode.F, { altKey: true });
+    expectOpen(container, false);
+
+    // Meta+key combinations (e.g., Cmd+key on Mac)
+    keyDown(inputEle, KeyCode.F, { metaKey: true });
+    expectOpen(container, false);
+
+    // Regular key without modifiers should still open
+    keyDown(inputEle, KeyCode.NUM_ONE);
+    expectOpen(container, true);
   });
 
   it('close after select', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select>
         <Option value="1">1</Option>
       </Select>,
     );
 
-    toggleOpen(wrapper);
-    expectOpen(wrapper);
+    toggleOpen(container);
+    expectOpen(container);
 
-    selectItem(wrapper);
-    expectOpen(wrapper, false);
+    selectItem(container);
+    expectOpen(container, false);
   });
 
   it('Controlled opening', () => {
-    const wrapper = mount(
-      <Select open>
+    const renderDemo = (open: boolean) => (
+      <Select open={open}>
         <Option value="1">1</Option>
-      </Select>,
+      </Select>
     );
-    expectOpen(wrapper);
-    selectItem(wrapper);
-    expectOpen(wrapper);
 
-    wrapper.setProps({ open: false });
-    expectOpen(wrapper, false);
-    selectItem(wrapper);
-    expectOpen(wrapper, false);
+    const { container, rerender } = render(renderDemo(true));
+    expectOpen(container);
+    selectItem(container);
+    expectOpen(container);
+
+    rerender(renderDemo(false));
+    expectOpen(container, false);
+    selectItem(container);
+    expectOpen(container, false);
   });
 
   it('Controlled onDropdownVisibleChange', () => {
@@ -887,25 +1125,25 @@ describe('Select.Basic', () => {
         open: true,
       };
 
-      public onDropdownVisibleChange = (open) => {
+      public onPopupVisibleChange = (open) => {
         this.setState({ open });
       };
 
       public render() {
         return (
-          <Select open={this.state.open} onDropdownVisibleChange={this.onDropdownVisibleChange}>
+          <Select open={this.state.open} onPopupVisibleChange={this.onPopupVisibleChange}>
             <Option value="1">1</Option>
           </Select>
         );
       }
     }
-    const wrapper = mount(<Controlled />);
-    expect((wrapper.state() as any).open).toBe(true);
-    toggleOpen(wrapper);
-    expect((wrapper.state() as any).open).toBe(false);
+    const { container } = render(<Controlled />);
+    expectOpen(container);
+    toggleOpen(container);
+    expectOpen(container, false);
 
-    selectItem(wrapper);
-    expectOpen(wrapper, false);
+    selectItem(container);
+    expectOpen(container, false);
   });
 
   describe('combobox could customize input element', () => {
@@ -917,7 +1155,8 @@ describe('Select.Basic', () => {
       const onCompositionEnd = jest.fn();
       const textareaRef = jest.fn();
       const mouseDownPreventDefault = jest.fn();
-      const wrapper = mount(
+      const onPaste = jest.fn();
+      const { container } = render(
         <Select
           mode="combobox"
           getInputElement={() => (
@@ -927,6 +1166,7 @@ describe('Select.Basic', () => {
               onMouseDown={onMouseDown}
               onCompositionStart={onCompositionStart}
               onCompositionEnd={onCompositionEnd}
+              onPaste={onPaste}
               ref={textareaRef}
               className="custom-input"
             />
@@ -937,20 +1177,20 @@ describe('Select.Basic', () => {
         </Select>,
       );
 
-      expect(wrapper.find('textarea').length).toBe(1);
-      toggleOpen(wrapper);
-      wrapper
-        .find('.rc-select')
-        .find('textarea')
-        .simulate('mouseDown', { preventDefault: mouseDownPreventDefault })
-        .simulate('keyDown', { which: KeyCode.NUM_ONE })
-        .simulate('change', { target: { value: '1' } })
-        .simulate('compositionStart')
-        .simulate('compositionEnd');
+      const textareaEle = container.querySelector('textarea');
+      toggleOpen(container);
 
-      selectItem(wrapper);
-      expect(wrapper.find('textarea').props().value).toEqual('1');
-      expect(wrapper.find('textarea').hasClass('custom-input')).toBe(true);
+      const mouseDownEvent = createEvent.mouseDown(textareaEle);
+      mouseDownEvent.preventDefault = mouseDownPreventDefault;
+      fireEvent(textareaEle, mouseDownEvent);
+      keyDown(textareaEle, KeyCode.NUM_ONE);
+      fireEvent.change(textareaEle, { target: { value: '1' } });
+      fireEvent.compositionStart(textareaEle);
+      fireEvent.compositionEnd(textareaEle);
+
+      selectItem(container);
+      expect(textareaEle.value).toEqual('1');
+      expect(textareaEle.className).toContain('custom-input');
       expect(mouseDownPreventDefault).not.toHaveBeenCalled();
       expect(onKeyDown).toHaveBeenCalled();
       expect(onChange).toHaveBeenCalled();
@@ -958,22 +1198,135 @@ describe('Select.Basic', () => {
       expect(textareaRef).toHaveBeenCalled();
       expect(onCompositionStart).toHaveBeenCalled();
       expect(onCompositionEnd).toHaveBeenCalled();
+
+      fireEvent.paste(textareaEle, {
+        target: { value: 'hi' },
+        clipboardData: { getData: () => 'hi' },
+      });
+      expect(onPaste).toHaveBeenCalled();
+      expect(textareaEle.value).toEqual('hi');
     });
 
     it('not override customize props', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Select mode="combobox" getInputElement={() => <input type="email" />}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
       );
 
-      expect(wrapper.find('input').prop('type')).toEqual('email');
+      expect(container.querySelector('input').getAttribute('type')).toEqual('email');
+    });
+
+    it('move the cursor in the textarea', () => {
+      const onKeyDown = jest.fn();
+      const onChange = jest.fn();
+      const onMouseDown = jest.fn();
+      const onCompositionStart = jest.fn();
+      const onCompositionEnd = jest.fn();
+      const textareaRef = jest.fn();
+      const mouseDownPreventDefault = jest.fn();
+      const { container } = render(
+        <Select
+          mode="combobox"
+          ref={textareaRef}
+          getInputElement={() => (
+            <textarea
+              rows={3}
+              onKeyDown={onKeyDown}
+              onMouseDown={onMouseDown}
+              onCompositionStart={onCompositionStart}
+              onCompositionEnd={onCompositionEnd}
+              onChange={onChange}
+            />
+          )}
+          options={[{ value: 'light' }, { value: 'bamboo' }]}
+          allowClear
+        />,
+      );
+
+      const textareaEle = container.querySelector('textarea');
+      toggleOpen(container);
+
+      const mouseDownEvent = createEvent.mouseDown(textareaEle);
+      mouseDownEvent.preventDefault = mouseDownPreventDefault;
+      fireEvent(textareaEle, mouseDownEvent);
+
+      keyDown(textareaEle, KeyCode.NUM_ONE);
+      fireEvent.change(textareaEle, {
+        target: {
+          selectionStart: 1,
+          selectionEnd: 1,
+          value: '1',
+        },
+      });
+      keyDown(textareaEle, KeyCode.ENTER);
+      keyDown(textareaEle, KeyCode.ENTER);
+
+      keyDown(textareaEle, KeyCode.NUM_TWO);
+      fireEvent.change(textareaEle, {
+        target: {
+          selectionStart: 3,
+          selectionEnd: 3,
+          value: '1\n2',
+        },
+      });
+      keyDown(textareaEle, KeyCode.ENTER);
+
+      keyDown(textareaEle, KeyCode.UP);
+      fireEvent.change(textareaEle, {
+        target: {
+          selectionStart: 1,
+          selectionEnd: 1,
+        },
+      });
+
+      const start = textareaEle.selectionStart - 1;
+      const end = textareaEle.selectionEnd;
+      const cursorValue = textareaEle.value.substring(start, end);
+
+      expect(textareaEle.value).toBe('1\n2');
+      expect(start).toBe(0);
+      expect(end).toBe(1);
+      expect(cursorValue).toBe('1');
+    });
+
+    it('Moving the cursor in TextArea does not display the listbox', () => {
+      const onKeyDown = jest.fn();
+      const onMouseDown = jest.fn();
+      const textareaRef = jest.fn();
+      const mouseDownPreventDefault = jest.fn();
+      const { container } = render(
+        <Select
+          mode="combobox"
+          value="abc\ndef"
+          ref={textareaRef}
+          getInputElement={() => (
+            <textarea rows={3} onKeyDown={onKeyDown} onMouseDown={onMouseDown} />
+          )}
+          options={[{ value: 'light' }, { value: 'bamboo' }]}
+          allowClear
+        />,
+      );
+
+      const textareaEle = container.querySelector('textarea');
+      toggleOpen(container);
+
+      const mouseDownEvent = createEvent.mouseDown(textareaEle);
+      mouseDownEvent.preventDefault = mouseDownPreventDefault;
+      fireEvent(textareaEle, mouseDownEvent);
+
+      keyDown(textareaEle, KeyCode.ENTER);
+
+      [KeyCode.LEFT, KeyCode.DOWN, KeyCode.RIGHT, KeyCode.UP].forEach((keyCode) => {
+        keyDown(textareaEle, keyCode);
+        expectOpen(container, false);
+      });
     });
   });
 
   it('getRawInputElement for rc-cascader', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select
         getRawInputElement={() => <span className="bamboo" />}
         options={[
@@ -986,8 +1339,8 @@ describe('Select.Basic', () => {
       />,
     );
 
-    expect(wrapper.exists('.bamboo')).toBeTruthy();
-    expect(wrapper.exists('.little')).toBeTruthy();
+    expect(container.querySelector('.bamboo')).toBeTruthy();
+    expect(container.querySelector('.little')).toBeTruthy();
   });
 
   describe('propTypes', () => {
@@ -1007,14 +1360,14 @@ describe('Select.Basic', () => {
     });
 
     it('warns on invalid value when labelInValue', () => {
-      mount(<Select labelInValue value="foo" />);
+      render(<Select labelInValue value="foo" />);
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: `value` should in shape of `{ value: string | number, label?: ReactNode }` when you set `labelInValue` to `true`',
       );
     });
 
     it('warns on invalid value when multiple', () => {
-      mount(<Select mode="multiple" value="" />);
+      render(<Select mode="multiple" value="" />);
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: `value` should be array when `mode` is `multiple` or `tags`',
       );
@@ -1022,7 +1375,7 @@ describe('Select.Basic', () => {
   });
 
   it('set label as key for OptGroup', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select open>
         <OptGroup key="group1">
           <Option value="1">1</Option>
@@ -1031,11 +1384,11 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    expect(wrapper.find('.rc-select-item-group').text()).toBe('group1');
+    expect(container.querySelector('.rc-select-item-group').textContent).toBe('group1');
   });
 
   it('filters options by inputValue', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch open>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
@@ -1046,12 +1399,12 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '1' } });
-    expect(wrapper.find('List').props().data).toHaveLength(3);
+    fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(3);
   });
 
   it('should include disabled item in options', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select mode="tags" open value={['name1']}>
         <Option key="name1" value="name1" disabled>
           name1
@@ -1061,36 +1414,49 @@ describe('Select.Basic', () => {
         </Option>
       </Select>,
     );
-    expect(wrapper.find('List').props().data).toHaveLength(2);
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(2);
   });
 
   it('renders not found when search result is empty', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch open>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: '3' } });
-    expect(wrapper.find('.rc-select-item')).toHaveLength(0);
-    expect(wrapper.find('.rc-select-item-empty').text()).toEqual('Not Found');
+    fireEvent.change(container.querySelector('input'), { target: { value: '3' } });
+    expect(container.querySelector('.rc-select-item')).toBeFalsy();
+    expect(container.querySelector('.rc-select-item-empty').textContent).toEqual('Not Found');
   });
 
-  it('search input type', () => {
-    const wrapper = mount(
+  it('uses text input type with autocomplete off by default', () => {
+    const { container } = render(
       <Select showSearch open>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
     );
-    expect(wrapper.find('input').prop('type')).toBe('search');
+    const input = container.querySelector('input');
+    expect(input.getAttribute('type')).toBe('text');
+    expect(input.getAttribute('autocomplete')).toBe('off');
+  });
+
+  it('forwards autocomplete to the search input', () => {
+    const { container } = render(
+      <Select showSearch open autoComplete="off">
+        <Option value="1">1</Option>
+      </Select>,
+    );
+
+    expect(container.querySelector('input')).toHaveAttribute('autocomplete', 'off');
+    expect(container.querySelector('.rc-select')).not.toHaveAttribute('autocomplete');
   });
 
   it('warns on invalid children', () => {
     const Foo = (value) => <div>foo{value}</div>;
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => null);
-    mount(
+    render(
       <Select open>
         <Foo value="1" />
       </Select>,
@@ -1102,7 +1468,7 @@ describe('Select.Basic', () => {
     // Children in option group
     resetWarned();
     errorSpy.mockReset();
-    mount(
+    render(
       <Select>
         <OptGroup label="bamboo">
           <span key="light" />
@@ -1129,7 +1495,7 @@ describe('Select.Basic', () => {
 
   it('does not filter when filterOption value is false', () => {
     const { container } = testingRender(
-      <Select inputValue="1" filterOption={false} open>
+      <Select searchValue="1" filterOption={false} open>
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
@@ -1146,7 +1512,7 @@ describe('Select.Basic', () => {
     const handleSelect = jest.fn(() => {
       triggerQueue.push('select');
     });
-    const wrapper = mount(
+    const { container } = render(
       <Select
         backfill
         open
@@ -1160,16 +1526,16 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    wrapper.find('input').simulate('keyDown', { which: KeyCode.DOWN });
-    wrapper.find('input').simulate('keyDown', { which: KeyCode.DOWN });
+    keyDown(container.querySelector('input'), KeyCode.DOWN);
+    keyDown(container.querySelector('input'), KeyCode.DOWN);
 
-    expect(wrapper.find('input').props().value).toEqual('2');
+    expect(container.querySelector('input').value).toEqual('2');
     expect(handleChange).not.toHaveBeenCalled();
     expect(handleSelect).not.toHaveBeenCalled();
 
-    wrapper.find('input').simulate('keyDown', { which: KeyCode.ENTER });
+    keyDown(container.querySelector('input'), KeyCode.ENTER);
 
-    expect(wrapper.find('input').props().value).toEqual('2');
+    expect(container.querySelector('input').value).toEqual('2');
     expect(handleChange).toHaveBeenCalledWith('2', expect.anything());
     expect(handleSelect).toHaveBeenCalledWith('2', expect.anything());
 
@@ -1180,31 +1546,31 @@ describe('Select.Basic', () => {
     it('support number value', () => {
       const handleChange = jest.fn();
 
-      const wrapper = mount(
+      const { container } = render(
         <Select defaultValue={1} onChange={handleChange}>
           <Option value={1}>1</Option>
           <Option value={2}>2</Option>
         </Select>,
       );
 
-      expect(findSelection(wrapper).text()).toEqual('1');
+      expect(findSelection(container).textContent).toEqual('1');
 
-      toggleOpen(wrapper);
-      selectItem(wrapper, 1);
+      toggleOpen(container);
+      selectItem(container, 1);
       expect(handleChange).toHaveBeenCalledWith(2, expect.anything());
-      expect(findSelection(wrapper).text()).toEqual('2');
+      expect(findSelection(container).textContent).toEqual('2');
     });
 
     it('search number value', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Select showSearch>
           <Option value={1}>1</Option>
           <Option value={2}>2</Option>
         </Select>,
       );
 
-      wrapper.find('input').simulate('change', { target: { value: '1' } });
-      expect(wrapper.find('List').props().data.length).toEqual(1);
+      fireEvent.change(container.querySelector('input'), { target: { value: '1' } });
+      expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
     });
   });
 
@@ -1212,7 +1578,7 @@ describe('Select.Basic', () => {
     const { container } = testingRender(
       <Select
         open
-        dropdownRender={(menu) => (
+        popupRender={(menu) => (
           <div>
             <div className="dropdown-custom-node">CUSTOM NODE</div>
             {menu}
@@ -1234,7 +1600,7 @@ describe('Select.Basic', () => {
     const { container } = testingRender(
       <Select
         onMouseDown={onMouseDown}
-        dropdownRender={(menu) => (
+        popupRender={(menu) => (
           <div>
             <div id="dropdown-custom-node" onClick={onChildClick}>
               CUSTOM NODE
@@ -1249,61 +1615,53 @@ describe('Select.Basic', () => {
     );
 
     // Open
-    fireEvent.mouseDown(container.querySelector('.rc-select-selector'));
+    fireEvent.mouseDown(container.querySelector('.rc-select'));
 
     fireEvent.mouseDown(container.querySelector('div#dropdown-custom-node'));
     fireEvent.click(container.querySelector('div#dropdown-custom-node'));
     expect(onMouseDown).toHaveBeenCalled();
     expect(onChildClick).toHaveBeenCalled();
-
-    document.body.focus();
-
-    jest.runAllTimers();
-
-    expect(container.querySelector('input')).toBe(document.activeElement);
-
-    jest.useRealTimers();
   });
 
   it('set showAction', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showAction={['focus']}>
         <Option value="1">1</Option>
       </Select>,
     );
 
-    expectOpen(wrapper, false);
-    wrapper.find('.rc-select').simulate('focus');
+    expectOpen(container, false);
+    fireEvent.focus(container.querySelector('input'));
 
-    expectOpen(wrapper);
+    expectOpen(container);
   });
 
   it('default filterOption is case insensitive', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select showSearch>
         <Option value="ABC">ABC</Option>
         <Option value="DEF">DEF</Option>
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: 'b' } });
-    expect(wrapper.find('List').props().data).toHaveLength(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('ABC');
+    fireEvent.change(container.querySelector('input'), { target: { value: 'b' } });
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('div.rc-select-item-option-content').textContent).toBe('ABC');
   });
 
   it('accepts prop id', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select id="my-select">
         <Option value="1">One</Option>
       </Select>,
     );
 
-    expect(wrapper.find('input#my-select').length).toBeTruthy();
+    expect(container.querySelector('input#my-select')).toBeTruthy();
   });
 
   it('not select first option when no result', () => {
     const handleSelect = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select
         defaultActiveFirstOption
         filterOption={(inputValue, option) =>
@@ -1318,38 +1676,39 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: 'b' } });
-    expect(wrapper.find('input').props().value).toBe('b');
-    expect(wrapper.find('List').props().data).toHaveLength(1);
-    expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('Burns Bay Road');
+    fireEvent.change(container.querySelector('input'), { target: { value: 'b' } });
+    expect(container.querySelector('input').value).toBe('b');
+    expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+    expect(container.querySelector('div.rc-select-item-option-content').textContent).toBe(
+      'Burns Bay Road',
+    );
 
-    wrapper.find('input').simulate('change', { target: { value: 'c' } });
-    expect(wrapper.find('input').props().value).toBe('c');
-    expect(wrapper.find('.rc-select-item')).toHaveLength(0);
-    expect(wrapper.find('.rc-select-item-empty').text()).toEqual('Not Found');
+    fireEvent.change(container.querySelector('input'), { target: { value: 'c' } });
+    expect(container.querySelector('input').value).toBe('c');
+    expect(container.querySelectorAll('.rc-select-item')).toHaveLength(0);
+    expect(container.querySelector('.rc-select-item-empty').textContent).toEqual('Not Found');
 
-    wrapper.find('input').simulate('keyDown', { keyCode: KeyCode.ENTER });
-    expect(wrapper.find('input').props().value).toBe('c');
+    keyDown(container.querySelector('input'), KeyCode.ENTER);
     expect(handleSelect).not.toHaveBeenCalled();
   });
 
   // https://github.com/ant-design/ant-design/issues/12172
   it('onChange trigger only once when value is 0', () => {
     const onChange = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select onChange={onChange}>
         <Option value={0}>0</Option>
       </Select>,
     );
 
-    toggleOpen(wrapper);
-    selectItem(wrapper);
+    toggleOpen(container);
+    selectItem(container);
     expect(onChange).toHaveBeenCalled();
 
     onChange.mockReset();
 
-    toggleOpen(wrapper);
-    selectItem(wrapper);
+    toggleOpen(container);
+    selectItem(container);
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -1377,21 +1736,38 @@ describe('Select.Basic', () => {
         });
       }
 
-      const wrapper = mount(
+      const { container } = render(
         <Select
           listItemHeight={10}
           listHeight={100}
           style={{ width: 1000 }}
-          dropdownMatchSelectWidth={false}
+          popupMatchSelectWidth={false}
           options={options}
         />,
       );
-      toggleOpen(wrapper);
-      expect(wrapper.find('.rc-select-dropdown').last().props().style.minWidth).toBe(1000);
+      toggleOpen(container);
+      expect(container.querySelector('.rc-select-dropdown')).toHaveStyle({
+        minWidth: '1000px',
+      });
 
       // dropdownMatchSelectWidth is false means close virtual scroll
-      expect(wrapper.find('.rc-select-item')).toHaveLength(options.length);
-      expect((wrapper.find(VirtualList).props() as any).virtual).toBe(false);
+      expect(container.querySelectorAll('.rc-select-item')).toHaveLength(options.length);
+    });
+
+    it('dropdown menu width should not be smaller than trigger when popupMatchSelectWidth is a number', () => {
+      const { container } = render(
+        <Select style={{ width: 1000 }} popupMatchSelectWidth={500}>
+          <Option value={0}>0</Option>
+        </Select>,
+      );
+
+      toggleOpen(container);
+
+      expect(container.querySelector('.rc-select-dropdown')).toHaveStyle({
+        minWidth: '1000px',
+        width: '500px',
+      });
+      expect(global.triggerProps.stretch).toBe('minWidth');
     });
 
     it('virtual false also no render virtual list', () => {
@@ -1402,66 +1778,67 @@ describe('Select.Basic', () => {
         });
       }
 
-      const wrapper = mount(
+      const { container } = render(
         <Select listItemHeight={10} listHeight={100} virtual={false} options={options} />,
       );
-      toggleOpen(wrapper);
-      expect(wrapper.find('.rc-select-item')).toHaveLength(options.length);
+      toggleOpen(container);
+      expect(container.querySelectorAll('.rc-select-item')).toHaveLength(options.length);
     });
   });
 
   it('dropdown should auto-adjust horizontally when dropdownMatchSelectWidth is false', () => {
-    const wrapper = mount(
-      <Select dropdownMatchSelectWidth={233}>
+    render(
+      <Select popupMatchSelectWidth={233}>
         <Option value={0}>0</Option>
         <Option value={1}>1</Option>
       </Select>,
     );
-    expect(
-      (wrapper.find('Trigger').prop('builtinPlacements') as any).bottomLeft.overflow.adjustX,
-    ).toBe(1);
+
+    expect(global.triggerProps.builtinPlacements.bottomLeft.overflow.adjustX).toBe(1);
   });
 
   it('dropdown should not auto-adjust horizontally when dropdownMatchSelectWidth is true', () => {
-    const wrapper = mount(
+    render(
       <Select>
         <Option value={0}>0</Option>
         <Option value={1}>1</Option>
       </Select>,
     );
-    expect(
-      (wrapper.find('Trigger').prop('builtinPlacements') as any).bottomLeft.overflow.adjustX,
-    ).toBe(0);
+    // expect(
+    //   (container.find('Trigger').prop('builtinPlacements') as any).bottomLeft.overflow.adjustX,
+    // ).toBe(0);
+
+    expect(global.triggerProps.builtinPlacements.bottomLeft.overflow.adjustX).toBe(0);
   });
 
   it('if loading, arrow should show loading icon', () => {
-    const wrapper = mount(
-      <Select style={{ width: 1000 }} loading>
+    const { container } = render(
+      <Select style={{ width: 1000 }} loading suffix="Bamboo">
         <Option value={0}>0</Option>
         <Option value={1}>1</Option>
       </Select>,
     );
-    expect(wrapper.find('.rc-select-arrow-loading').length).toBeTruthy();
+    expect(container.querySelector('.rc-select-suffix-loading')).toBeTruthy();
   });
   it('if loading and multiple which has not arrow, but have loading icon', () => {
-    const wrapper = mount(
-      <Select style={{ width: 1000 }} mode="multiple">
+    const renderDemo = (loading?: boolean) => (
+      <Select style={{ width: 1000 }} mode="multiple" loading={loading} suffix="Bamboo">
         <Option value={0}>0</Option>
         <Option value={1}>1</Option>
-      </Select>,
+      </Select>
     );
-    expect(wrapper.find('.rc-select-arrow-icon').length).toBeFalsy();
-    expect(wrapper.find('.rc-select-arrow-loading').length).toBeFalsy();
 
-    wrapper.setProps({
-      loading: true,
-    });
-    expect(wrapper.find('.rc-select-arrow-loading').length).toBeTruthy();
+    const { container, rerender } = render(renderDemo());
+    expect(container.querySelector('.rc-select-suffix-icon')).toBeFalsy();
+    expect(container.querySelector('.rc-select-suffix-loading')).toBeFalsy();
+
+    rerender(renderDemo(true));
+    expect(container.querySelector('.rc-select-suffix-loading')).toBeTruthy();
   });
 
   it('should keep trigger onSelect by select', () => {
     const onSelect = jest.fn();
-    const wrapper = mount(
+    const { container } = render(
       <Select open onSelect={onSelect} optionLabelProp="children">
         <Option value="1">One</Option>
       </Select>,
@@ -1469,7 +1846,8 @@ describe('Select.Basic', () => {
 
     for (let i = 0; i < 10; i += 1) {
       onSelect.mockReset();
-      wrapper.find('input').simulate('keyDown', { which: KeyCode.ENTER });
+      keyDown(container.querySelector('input'), KeyCode.ENTER);
+      keyUp(container.querySelector('input'), KeyCode.ENTER);
       expect(onSelect).toHaveBeenCalledWith('1', expect.anything());
     }
   });
@@ -1478,7 +1856,7 @@ describe('Select.Basic', () => {
     resetWarned();
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => null);
 
-    mount(<Select onSearch={jest.fn()} />);
+    render(<Select onSearch={jest.fn()} />);
     expect(errorSpy).toHaveBeenCalledWith(
       'Warning: `onSearch` should work with `showSearch` instead of use alone.',
     );
@@ -1489,7 +1867,7 @@ describe('Select.Basic', () => {
   it('dropdown selection item customize icon', () => {
     const menuItemSelectedIcon = jest.fn();
 
-    mount(
+    render(
       <Select
         value="1"
         options={[{ value: '1' } as any]}
@@ -1503,7 +1881,7 @@ describe('Select.Basic', () => {
       isSelected: true,
     });
 
-    mount(
+    render(
       <Select
         value="1"
         options={[{ value: '2', disabled: true } as any]}
@@ -1521,13 +1899,13 @@ describe('Select.Basic', () => {
   it('keyDown & KeyUp event', () => {
     const onKeyDown = jest.fn();
     const onKeyUp = jest.fn();
-    const wrapper = mount(<Select onKeyDown={onKeyDown} onKeyUp={onKeyUp} />);
+    const { container } = render(<Select onKeyDown={onKeyDown} onKeyUp={onKeyUp} />);
 
-    wrapper.find('input').simulate('keydown', { which: KeyCode.ENTER });
-    expectOpen(wrapper);
+    keyDown(container.querySelector('input'), KeyCode.ENTER);
+    expectOpen(container);
     expect(onKeyDown).toHaveBeenCalled();
 
-    wrapper.find('input').simulate('keyup', { which: KeyCode.ENTER });
+    fireEvent.keyUp(container.querySelector('input'), { which: KeyCode.ENTER });
     expect(onKeyUp).toHaveBeenCalled();
   });
 
@@ -1536,7 +1914,7 @@ describe('Select.Basic', () => {
       resetWarned();
 
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      mount(
+      render(
         <Select value={{ value: '2', label: 'One' }} labelInValue>
           <Option value="2">Two</Option>
         </Select>,
@@ -1572,10 +1950,10 @@ describe('Select.Basic', () => {
         );
       };
 
-      const wrapper = mount(<Demo />);
+      const { container } = render(<Demo />);
 
-      toggleOpen(wrapper);
-      selectItem(wrapper, 1);
+      toggleOpen(container);
+      selectItem(container, 1);
 
       expect(errorSpy).not.toHaveBeenCalled();
       errorSpy.mockRestore();
@@ -1587,7 +1965,7 @@ describe('Select.Basic', () => {
       resetWarned();
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-      const wrapper = mount(
+      const { container } = render(
         <Select
           filterOption={(input, option) =>
             option.props.children.toLowerCase().indexOf(input.toLowerCase()) >= 0
@@ -1599,9 +1977,11 @@ describe('Select.Basic', () => {
         </Select>,
       );
 
-      wrapper.find('input').simulate('change', { target: { value: 'l' } });
-      expect(wrapper.find('List').props().data).toHaveLength(1);
-      expect(wrapper.find('div.rc-select-item-option-content').text()).toBe('Light');
+      fireEvent.change(container.querySelector('input'), { target: { value: 'l' } });
+      expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(1);
+      expect(container.querySelector('div.rc-select-item-option-content').textContent).toBe(
+        'Light',
+      );
 
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: Return type is option instead of Option instance. Please read value directly instead of reading from `props`.',
@@ -1617,22 +1997,22 @@ describe('Select.Basic', () => {
         expect(opt.props).toBeTruthy();
       };
 
-      const wrapper = mount(
+      const { container } = render(
         <Select mode="multiple" onSelect={readPropsFunc} onDeselect={readPropsFunc}>
           <Option value="light">Light</Option>
           <Option value="bamboo">Bamboo</Option>
         </Select>,
       );
 
-      toggleOpen(wrapper);
-      selectItem(wrapper);
+      toggleOpen(container);
+      selectItem(container);
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: Return type is option instead of Option instance. Please read value directly instead of reading from `props`.',
       );
 
       errorSpy.mockReset();
       resetWarned();
-      selectItem(wrapper);
+      selectItem(container);
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: Return type is option instead of Option instance. Please read value directly instead of reading from `props`.',
       );
@@ -1648,15 +2028,15 @@ describe('Select.Basic', () => {
         expect(opt.props).toBeTruthy();
       };
 
-      const wrapper = mount(
+      const { container } = render(
         <Select onChange={readPropsFunc}>
           <Option value="light">Light</Option>
           <Option value="bamboo">Bamboo</Option>
         </Select>,
       );
 
-      toggleOpen(wrapper);
-      selectItem(wrapper);
+      toggleOpen(container);
+      selectItem(container);
       expect(errorSpy).toHaveBeenCalledWith(
         'Warning: Return type is option instead of Option instance. Please read value directly instead of reading from `props`.',
       );
@@ -1666,27 +2046,61 @@ describe('Select.Basic', () => {
   });
 
   it('not crash when options is null', () => {
-    mount(<Select options={null} />);
+    render(<Select options={null} />);
   });
 
   it('not crash when labelInValue and value is null', () => {
-    mount(<Select labelInValue value={null} />);
+    render(<Select labelInValue value={null} />);
   });
 
   it('not open when `notFoundCount` is empty & no data', () => {
-    const wrapper = mount(<Select options={null} notFoundContent={null} open showSearch />);
-    expect(wrapper.find('SelectTrigger').prop('visible')).toBeFalsy();
-    expect(wrapper.find('Input').prop('editable')).toBeTruthy();
+    const { container } = render(<Select options={null} notFoundContent={null} open showSearch />);
+    expect(container.querySelector('.rc-select-dropdown-empty')).toBeFalsy();
+  });
+
+  describe('should allow typing when notFoundContent is null and no options match', () => {
+    it.each<{ mode: 'multiple' | undefined; label: string }>([
+      { mode: undefined, label: 'single' },
+      { mode: 'multiple', label: 'multiple' },
+    ])('$label', ({ mode }) => {
+      const onSearch = jest.fn();
+      const { container } = render(
+        <Select mode={mode} showSearch notFoundContent={null} onSearch={onSearch}>
+          <Option value="jack">Jack</Option>
+          <Option value="lucy">Lucy</Option>
+        </Select>,
+      );
+
+      const input = container.querySelector('input');
+
+      // Type 'j' - should match 'Jack'
+      fireEvent.change(input, { target: { value: 'j' } });
+      expect(onSearch).toHaveBeenLastCalledWith('j');
+      expect(input.value).toBe('j');
+      expect(container.querySelectorAll('.rc-select-item-option')).toHaveLength(1);
+
+      // Type 'x' - no match, but input should still work
+      fireEvent.change(input, { target: { value: 'x' } });
+      expect(onSearch).toHaveBeenLastCalledWith('x');
+      expect(input.value).toBe('x');
+
+      // Type more characters - should continue working
+      fireEvent.change(input, { target: { value: 'xyz' } });
+      expect(onSearch).toHaveBeenLastCalledWith('xyz');
+      expect(input.value).toBe('xyz');
+    });
   });
 
   it('click outside to close select', () => {
-    const wrapper = mount(
+    jest.useFakeTimers();
+
+    const { container } = render(
       <Select>
         <Option value="1">One</Option>
       </Select>,
     );
 
-    toggleOpen(wrapper);
+    toggleOpen(container);
 
     const clickEvent = new Event('mousedown');
     Object.defineProperty(clickEvent, 'target', {
@@ -1695,80 +2109,87 @@ describe('Select.Basic', () => {
     act(() => {
       window.dispatchEvent(clickEvent);
     });
-    wrapper.update();
 
-    expectOpen(wrapper, false);
+    act(() => {
+      jest.runAllTimers();
+    });
 
-    wrapper.unmount();
-  });
+    expectOpen(container, false);
 
-  it('search should not work when `showSearch` is false', () => {
-    const wrapper = mount(
-      <Select open>
-        <Option value="1">One</Option>
-      </Select>,
-    );
-
-    wrapper.find('input').simulate('change', 'Z');
-    expect(wrapper.find('List').props().data).toHaveLength(1);
+    jest.useRealTimers();
   });
 
   describe('reset value to undefined should reset display value', () => {
     [undefined].forEach((value) => {
       it(`to ${value}`, () => {
-        const wrapper = mount(<Select value="light" />);
-        expect(wrapper.find('.rc-select-selection-item').text()).toEqual('light');
+        const { container, rerender } = render(<Select value="light" />);
+        expect(findSelection(container).textContent).toEqual('light');
 
-        wrapper.setProps({ value });
-        wrapper.update();
-        expect(wrapper.find('.rc-select-selection-item')).toHaveLength(0);
+        rerender(<Select value={value} />);
+        expect(container.querySelector('.rc-select-content-value')).toBeFalsy();
       });
     });
   });
 
   describe('disabled on open', () => {
     it('should not show dropdown when open and disabled', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Select open disabled>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
         </Select>,
       );
-      expectOpen(wrapper, false);
+      expectOpen(container, false);
     });
 
     it('should close dropdown when disabled after open', () => {
-      const wrapper = mount(
-        <Select>
+      const renderDemo = (disabled?: boolean) => (
+        <Select disabled={disabled}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
-        </Select>,
+        </Select>
       );
-      toggleOpen(wrapper);
-      expectOpen(wrapper, true);
-      wrapper.setProps({ disabled: true });
-      wrapper.update();
-      expectOpen(wrapper, false);
+      const { container, rerender } = render(renderDemo());
+      toggleOpen(container);
+      expectOpen(container, true);
+      rerender(renderDemo(true));
+      expectOpen(container, false);
     });
 
     it('should not open dropdown after remove disabled', () => {
-      const wrapper = mount(
-        <Select>
+      jest.useFakeTimers();
+
+      const renderDemo = (disabled?: boolean) => (
+        <Select disabled={disabled}>
           <Option value="1">1</Option>
           <Option value="2">2</Option>
-        </Select>,
+        </Select>
       );
-      toggleOpen(wrapper);
-      wrapper.setProps({ disabled: true });
-      wrapper.update();
-      wrapper.setProps({ disabled: false });
-      wrapper.update();
-      expectOpen(wrapper, false);
+
+      const { container, rerender } = render(renderDemo());
+      toggleOpen(container);
+      act(() => {
+        jest.runAllTimers();
+      });
+      rerender(renderDemo(true));
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      rerender(renderDemo(false));
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expectOpen(container, false);
+
+      jest.useRealTimers();
     });
   });
 
   it('should pass className & style to option', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select
         options={[
           {
@@ -1779,9 +2200,9 @@ describe('Select.Basic', () => {
         ]}
       />,
     );
-    toggleOpen(wrapper);
-    expect(wrapper.find('.rc-select-item-option').hasClass('test-class')).toBeTruthy();
-    expect(wrapper.find('.rc-select-item-option').props().style).toEqual({
+    toggleOpen(container);
+    expect(container.querySelector('.rc-select-item-option')).toHaveClass('test-class');
+    expect(container.querySelector('.rc-select-item-option')).toHaveStyle({
       background: 'yellow',
     });
   });
@@ -1806,7 +2227,7 @@ describe('Select.Basic', () => {
     it('`null` is a value and should throw a warning', () => {
       const onChange = jest.fn();
 
-      const wrapper = mount(
+      const { container } = render(
         <Select onChange={onChange}>
           <Option value={1}>1</Option>
           <Option value={null}>No</Option>
@@ -1821,17 +2242,17 @@ describe('Select.Basic', () => {
         [0, '0'],
         ['', 'Empty'],
       ].forEach(([value, showValue], index) => {
-        toggleOpen(wrapper);
-        selectItem(wrapper, index);
+        toggleOpen(container);
+        selectItem(container, index);
         expect(onChange).toHaveBeenCalledWith(value, expect.anything());
-        expect(wrapper.find('.rc-select-selection-item').text()).toEqual(showValue);
+        expect(findSelection(container).textContent).toEqual(showValue);
       });
 
       expect(errorSpy).toHaveBeenCalledWith(warningMessage);
     });
 
     it('`null` is a value in OptGroup should throw a warning', () => {
-      mount(
+      render(
         <Select>
           <OptGroup>
             <Option value="1">1</Option>
@@ -1844,7 +2265,7 @@ describe('Select.Basic', () => {
     });
 
     it('`null` is a value in fieldNames should throw a warning', () => {
-      mount(
+      render(
         <Select
           fieldNames={{
             label: 'fieldLabel',
@@ -1874,14 +2295,17 @@ describe('Select.Basic', () => {
   });
 
   it('Remove options can keep the cache', () => {
-    const wrapper = mount(<Select value={903} options={[{ value: 903, label: 'Bamboo' }]} />);
-    expect(findSelection(wrapper).text()).toEqual('Bamboo');
+    const renderDemo = (props?: any) => (
+      <Select value={903} options={[{ value: 903, label: 'Bamboo' }]} {...props} />
+    );
+    const { container, rerender } = render(renderDemo());
+    expect(findSelection(container).textContent).toEqual('Bamboo');
 
-    wrapper.setProps({ options: [] });
-    expect(findSelection(wrapper).text()).toEqual('Bamboo');
+    rerender(renderDemo({ options: [] }));
+    expect(findSelection(container).textContent).toEqual('Bamboo');
 
-    wrapper.setProps({ options: [{ value: 903, label: 903 }] });
-    expect(findSelection(wrapper).text()).toEqual('903');
+    rerender(renderDemo({ options: [{ value: 903, label: 903 }] }));
+    expect(findSelection(container).textContent).toEqual('903');
   });
 
   // https://github.com/ant-design/ant-design/issues/24747
@@ -1893,21 +2317,21 @@ describe('Select.Basic', () => {
       return children;
     };
 
-    const wrapper = mount(
+    const { container } = render(
       <Select
         options={[{ value: 903, label: 'Bamboo' }]}
-        dropdownRender={(node) => <Wrapper>{node}</Wrapper>}
+        popupRender={(node) => <Wrapper>{node}</Wrapper>}
         open
       />,
     );
 
     renderTimes = 0;
-    wrapper.find('.rc-select-dropdown div').first().simulate('mouseenter');
+    fireEvent.mouseEnter(container.querySelector('.rc-select-item-option-content'));
     expect(renderTimes).toBe(1);
   });
 
   it('filterSort should work', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select
         showSearch
         filterSort={(optionA, optionB) =>
@@ -1923,53 +2347,116 @@ describe('Select.Basic', () => {
       />,
     );
 
-    wrapper.find('input').simulate('change', { target: { value: 'i' } });
-    expect(wrapper.find('.rc-select-item-option-content').first().text()).toBe('Communicated');
+    fireEvent.change(container.querySelector('input'), { target: { value: 'i' } });
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe(
+      'Communicated',
+    );
+  });
+
+  it('filterSort should work with search value', () => {
+    const { container } = render(
+      <Select
+        showSearch
+        filterSort={(optionA, optionB, { searchValue }) => {
+          const i =
+            (optionA.label as string).indexOf(searchValue) -
+            (optionB.label as string).indexOf(searchValue);
+          if (i == 0) {
+            return (optionA.label as string).localeCompare(optionB.label as string);
+          }
+          return i;
+        }}
+        optionFilterProp="label"
+        options={[
+          { value: 4, label: 'Not Identified' },
+          { value: 3, label: 'Closed' },
+          { value: 2, label: 'Communicated' },
+          { value: 5, label: 'Cancelled' },
+        ]}
+      />,
+    );
+
+    fireEvent.change(container.querySelector('input'), { target: { value: 'o' } });
+    expect(container.querySelector('.rc-select-item-option-content').textContent).toBe(
+      'Communicated',
+    );
+  });
+
+  it('filterSort should work with search value when grouping', () => {
+    const { container } = render(
+      <Select
+        open
+        showSearch
+        searchValue="entry"
+        style={{ width: 100 }}
+        placeholder="Search to Select"
+        optionFilterProp="label"
+        filterSort={(optionA, optionB, info) => {
+          if (!info.searchValue) return 0;
+          const labelA = (optionA?.label ?? '').toLowerCase();
+          const labelB = (optionB?.label ?? '').toLowerCase();
+          const matchA = labelA.startsWith(info.searchValue);
+          const matchB = labelB.startsWith(info.searchValue);
+          if (matchA && !matchB) return -1;
+          if (!matchA && matchB) return 1;
+          return labelA.localeCompare(labelB);
+        }}
+        options={[
+          {
+            value: 'group1',
+            label: 'group1',
+            options: [
+              { label: 'Entry1', value: 'Entry1' },
+              { label: 'Entry2', value: 'Entry2' },
+              { label: 'Entry3', value: 'Entry3' },
+              { label: 'Entry', value: 'Entry' },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(container.querySelector('.rc-select-item-option-grouped').textContent).toBe('Entry');
   });
 
   it('correctly handles the `tabIndex` prop', () => {
-    const wrapper = mount(<Select tabIndex={0} />);
-    expect(wrapper.find('.rc-select').getDOMNode().getAttribute('tabindex')).toBeNull();
+    const { container } = render(<Select tabIndex={0} />);
+    expect(container.querySelector('.rc-select').getAttribute('tabindex')).toBeFalsy();
 
-    expect(
-      wrapper.find('input.rc-select-selection-search-input').getDOMNode().getAttribute('tabindex'),
-    ).toBe('0');
+    expect(container.querySelector('input').getAttribute('tabindex')).toBe('0');
   });
 
   describe('placement', () => {
     it('default', () => {
-      const wrapper = mount(<Select open />);
-      expect(wrapper.find('Trigger').prop('popupPlacement')).toEqual('bottomLeft');
+      render(<Select open />);
+      expect(global.triggerProps.popupPlacement).toEqual('bottomLeft');
     });
 
     it('rtl', () => {
-      const wrapper = mount(<Select direction="rtl" open />);
-      expect(wrapper.find('Trigger').prop('popupPlacement')).toEqual('bottomRight');
+      render(<Select direction="rtl" open />);
+      expect(global.triggerProps.popupPlacement).toEqual('bottomRight');
     });
 
     it('customize', () => {
-      const wrapper = mount(<Select placement="topRight" open />);
-      expect(wrapper.find('Trigger').prop('popupPlacement')).toEqual('topRight');
+      render(<Select placement="topRight" open />);
+      expect(global.triggerProps.popupPlacement).toEqual('topRight');
     });
   });
 
   it('scrollTo should work with number', () => {
     const ref = React.createRef<BaseSelectRef>();
-    const wrapper = mount(<Select ref={ref} />);
+    const { rerender } = render(<Select ref={ref} />);
 
     // Not crash
     ref.current.scrollTo(100);
+
     // Open to call again
-    wrapper.setProps({
-      open: true,
-    });
-    wrapper.update();
+    rerender(<Select ref={ref} open />);
     ref.current.scrollTo(100);
   });
 
   it('scrollTo should work with scrollConfig object', () => {
     const ref = React.createRef<BaseSelectRef>();
-    const wrapper = mount(<Select ref={ref} />);
+    const { rerender } = render(<Select ref={ref} />);
     const scrollParams: ScrollConfig = {
       index: 30,
       align: 'top',
@@ -1977,17 +2464,15 @@ describe('Select.Basic', () => {
 
     // Not crash
     ref.current.scrollTo(scrollParams);
+
     // Open to call again
-    wrapper.setProps({
-      open: true,
-    });
-    wrapper.update();
+    rerender(<Select ref={ref} open />);
     ref.current.scrollTo(scrollParams);
   });
 
   it('pass props', () => {
     // `count` is not a valid dom prop. Just compatible with origin logic.
-    const wrapper = mount(
+    const { container } = render(
       <Select
         {...({
           count: 10,
@@ -1995,18 +2480,18 @@ describe('Select.Basic', () => {
       />,
     );
 
-    expect(wrapper.find('div.rc-select').prop('count')).toEqual(10);
+    expect(container.querySelector('.rc-select').getAttribute('count')).toEqual('10');
   });
 
   it('should support onClick', () => {
     const onClick = jest.fn();
-    const wrapper = mount(<Select onClick={onClick} />);
-    wrapper.simulate('click');
+    const { container } = render(<Select onClick={onClick} />);
+    fireEvent.click(container.querySelector('.rc-select'));
     expect(onClick).toHaveBeenCalled();
   });
 
   it('no warning for non-dom attr', () => {
-    const wrapper = mount(
+    const { container } = render(
       <Select open>
         <Select.Option light="little" data-test="good" aria-label="well">
           Bamboo
@@ -2014,23 +2499,23 @@ describe('Select.Basic', () => {
       </Select>,
     );
 
-    expect(wrapper.find('div.rc-select-item').prop('light')).toBeFalsy();
-    expect(wrapper.find('div.rc-select-item').prop('data-test')).toEqual('good');
-    expect(wrapper.find('div.rc-select-item').prop('aria-label')).toEqual('well');
+    expect(container.querySelector('div.rc-select-item')).not.toHaveAttribute('light');
+    expect(container.querySelector('div.rc-select-item')).toHaveAttribute('data-test', 'good');
+    expect(container.querySelector('div.rc-select-item')).toHaveAttribute('aria-label', 'well');
   });
 
   // https://github.com/ant-design/ant-design/issues/37591
   describe('title attr', () => {
     it('single', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Select value="b" options={[{ label: 'bamboo', title: 'TitleBamboo', value: 'b' }]} />,
       );
 
-      expect(wrapper.find('.rc-select-selection-item').prop('title')).toEqual('TitleBamboo');
+      expect(findSelection(container).getAttribute('title')).toEqual('TitleBamboo');
     });
 
     it('multiple', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Select
           mode="multiple"
           value={['b', 'l', 'r']}
@@ -2043,56 +2528,115 @@ describe('Select.Basic', () => {
         />,
       );
 
-      expect(wrapper.find('span.rc-select-selection-item').at(0).prop('title')).toEqual(
-        'TitleBamboo',
-      );
-      expect(wrapper.find('span.rc-select-selection-item').at(1).prop('title')).toEqual('little');
-      expect(wrapper.find('span.rc-select-selection-item').at(2).prop('title')).toEqual('+ 1 ...');
+      expect(
+        container.querySelectorAll('span.rc-select-selection-item')[0].getAttribute('title'),
+      ).toEqual('TitleBamboo');
+      expect(
+        container.querySelectorAll('span.rc-select-selection-item')[1].getAttribute('title'),
+      ).toEqual('little');
+      expect(
+        container.querySelectorAll('span.rc-select-selection-item')[2].getAttribute('title'),
+      ).toEqual('+ 1 ...');
     });
   });
 
   it('should be focused when click clear button', () => {
     jest.useFakeTimers();
 
-    const mouseDownPreventDefault = jest.fn();
-    const wrapper = mount(
+    const clickPreventDefault = jest.fn();
+    const { container } = render(
       <Select allowClear value="1">
         <Option value="1">1</Option>
         <Option value="2">2</Option>
       </Select>,
-      {
-        attachTo: document.body,
-      },
     );
 
-    expect(wrapper.find('.rc-select-clear-icon').length).toBeTruthy();
+    expect(container.querySelector('.rc-select-clear')).toBeTruthy();
 
-    wrapper
-      .find('.rc-select-clear-icon')
-      .simulate('mouseDown', { preventDefault: mouseDownPreventDefault });
+    const clickEvent = createEvent.click(container.querySelector('.rc-select-clear'));
+    clickEvent.preventDefault = clickPreventDefault;
+    fireEvent(container.querySelector('.rc-select-clear'), clickEvent);
     jest.runAllTimers();
 
-    expect(wrapper.find('.rc-select').getDOMNode().className).toContain('-focused');
+    expect(container.querySelector('.rc-select').className).toContain('-focused');
     jest.useRealTimers();
   });
 
+  it('renders clear as an accessible button with label', () => {
+    const { container } = render(
+      <Select allowClear={{ label: 'Clear all' }} value="1">
+        <Option value="1">1</Option>
+        <Option value="2">2</Option>
+      </Select>,
+    );
+
+    const clear = container.querySelector('.rc-select-clear');
+    expect(clear.tagName).toBe('BUTTON');
+    expect(clear).toHaveAttribute('type', 'button');
+    expect(clear).toHaveAttribute('aria-label', 'Clear all');
+  });
+
+  it('clicking clear does not open the dropdown', () => {
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select value="1" allowClear onPopupVisibleChange={onPopupVisibleChange}>
+        <Option value="1">One</Option>
+        <Option value="2">Two</Option>
+      </Select>,
+    );
+
+    // mousedown should be prevented (keeps focus on input) and must not open
+    const mouseDownEvent = createEvent.mouseDown(container.querySelector('.rc-select-clear'));
+    fireEvent(container.querySelector('.rc-select-clear'), mouseDownEvent);
+    expect(mouseDownEvent.defaultPrevented).toBe(true);
+
+    fireEvent.click(container.querySelector('.rc-select-clear'));
+
+    expectOpen(container, false);
+    expect(onPopupVisibleChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it('clears value via keyboard activation', () => {
+    const onChange = jest.fn();
+    const onClear = jest.fn();
+    const { container } = render(
+      <Select defaultValue="1" allowClear onChange={onChange} onClear={onClear}>
+        <Option value="1">1</Option>
+        <Option value="2">2</Option>
+      </Select>,
+    );
+
+    const clear = container.querySelector<HTMLButtonElement>('.rc-select-clear');
+
+    clear.focus();
+    expect(clear).toHaveFocus();
+    // Enter/Space on a native button dispatch a click event
+    fireEvent.click(clear);
+
+    expect(onChange).toHaveBeenCalledWith(undefined, undefined);
+    expect(onClear).toHaveBeenCalled();
+    expect(container.querySelector('input').value).toBe('');
+  });
+
   it('should support title', () => {
-    const wrapper1 = mount(<Select defaultValue="lucy" options={[]} />);
-    expect(wrapper1.find('.rc-select').prop('title')).toBe(undefined);
-    expect(wrapper1.find('.rc-select-selection-item').prop('title')).toBe('lucy');
-    const wrapper2 = mount(<Select defaultValue="lucy" options={[]} title="" />);
-    expect(wrapper2.find('.rc-select').prop('title')).toBe('');
-    expect(wrapper2.find('.rc-select-selection-item').prop('title')).toBe('');
-    const wrapper3 = mount(<Select defaultValue="lucy" options={[]} title="title" />);
-    expect(wrapper3.find('.rc-select').prop('title')).toBe('title');
-    expect(wrapper3.find('.rc-select-selection-item').prop('title')).toBe('title');
+    const { container: container1 } = render(<Select defaultValue="lucy" options={[]} />);
+    expect(container1.querySelector('.rc-select').getAttribute('title')).toBeFalsy();
+    expect(findSelection(container1).getAttribute('title')).toBe('lucy');
+    const { container: container2 } = render(<Select defaultValue="lucy" options={[]} title="" />);
+    expect(container2.querySelector('.rc-select').getAttribute('title')).toBeFalsy();
+    expect(findSelection(container2).getAttribute('title')).toBe('');
+    const { container: container3 } = render(
+      <Select defaultValue="lucy" options={[]} title="title" />,
+    );
+    expect(container3.querySelector('.rc-select').getAttribute('title')).toBe('title');
+    expect(findSelection(container3).getAttribute('title')).toBe('title');
   });
 
   it('scrollbar should be left position with rtl direction', () => {
     const options = new Array(10).fill(null).map((_, value) => ({ value }));
 
     const { container } = testingRender(<Select open direction="rtl" options={options} />);
-    expect(container.querySelector('.rc-virtual-list-rtl')).toBeTruthy();
+    expect(container.querySelector('.rc-select-dropdown-list-rtl')).toBeTruthy();
   });
 
   it('Should optionRender work', () => {
@@ -2115,6 +2659,73 @@ describe('Select.Basic', () => {
     );
   });
 
+  it('labelRender', () => {
+    const onLabelRender = jest.fn();
+    const labelRender = (props: LabelInValueType) => {
+      const { label, value } = props;
+      onLabelRender();
+      return `${label}-${value}`;
+    };
+    const { container } = render(
+      <Select options={[{ label: 'realLabel', value: 'a' }]} value="a" labelRender={labelRender} />,
+    );
+
+    expect(onLabelRender).toHaveBeenCalled();
+    expect(findSelection(container).textContent).toEqual('realLabel-a');
+  });
+
+  it('labelRender when value is not in options', () => {
+    const onLabelRender = jest.fn();
+    const options = [{ label: 'realLabel', value: 'b' }];
+    const labelRender = (props: LabelInValueType) => {
+      const { label, value } = props;
+      // current value is in options
+      if (options.find((item) => item.value === value)) {
+        return label;
+      } else {
+        // current value is not in options
+        onLabelRender();
+        return `${label || 'fakeLabel'}-${value}`;
+      }
+    };
+    const { container } = render(<Select value="a" labelRender={labelRender} options={options} />);
+
+    expect(onLabelRender).toHaveBeenCalled();
+    expect(findSelection(container).textContent).toEqual('fakeLabel-a');
+  });
+
+  it('labelRender when labelInValue and useCache', () => {
+    const onLabelRender = jest.fn();
+    const labelRender = (props: LabelInValueType) => {
+      const { label, value } = props;
+      onLabelRender({ label, value });
+      return `custom label`;
+    };
+
+    const renderDemo = (props?: any) => (
+      <Select
+        labelInValue
+        value={{ value: 1, label: 'One' }}
+        labelRender={labelRender}
+        options={[
+          {
+            value: 2,
+            label: 'Two',
+          },
+        ]}
+        {...props}
+      />
+    );
+
+    const { container, rerender } = render(renderDemo());
+
+    expect(onLabelRender).toHaveBeenCalledWith({ label: 'One', value: 1 });
+    expect(findSelection(container).textContent).toEqual('custom label');
+
+    rerender(renderDemo({ options: [] }));
+    expect(findSelection(container).textContent).toEqual('custom label');
+  });
+
   it('multiple items should not disabled', () => {
     const { container } = testingRender(
       <Select
@@ -2126,9 +2737,400 @@ describe('Select.Basic', () => {
       />,
     );
     const element = container.querySelectorAll<HTMLDivElement>(
-      'div.rc-virtual-list-holder-inner .rc-select-item',
+      'div.rc-select-dropdown-list-holder-inner .rc-select-item',
     );
     expect(element[0]).not.toHaveClass('rc-select-item-option-disabled');
     expect(element[1]).toHaveClass('rc-select-item-option-disabled');
+  });
+
+  it('release Enter key lock after customize input calls blur()', async () => {
+    const onBlur = jest.fn();
+    const Demo: React.FC = () => {
+      const ref = React.useRef<HTMLInputElement>(null);
+      const onSelect = () => {
+        ref.current!.blur();
+      };
+      const getInputElement = () => {
+        return <input ref={ref} onBlur={onBlur} />;
+      };
+      return (
+        <Select
+          options={[{ value: 'aa' }, { value: 'bb' }]}
+          onSelect={onSelect}
+          mode="combobox"
+          getInputElement={getInputElement}
+        />
+      );
+    };
+    const { container } = render(<Demo />);
+    const inputElem = container.querySelector('input');
+    toggleOpen(container);
+    await waitFakeTimer();
+    expectOpen(container, true);
+
+    keyDown(inputElem!, KeyCode.DOWN);
+    keyUp(inputElem!, KeyCode.DOWN);
+    keyDown(inputElem!, KeyCode.ENTER);
+
+    await waitFakeTimer();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expectOpen(container, false);
+    expect(inputElem.value).toEqual('aa');
+
+    toggleOpen(container);
+    await waitFakeTimer();
+    expectOpen(container, true);
+
+    keyDown(inputElem!, KeyCode.DOWN);
+    keyUp(inputElem!, KeyCode.DOWN);
+    keyDown(inputElem!, KeyCode.ENTER);
+
+    await waitFakeTimer();
+    expect(onBlur).toHaveBeenCalledTimes(2);
+    expect(inputElem.value).toEqual('bb');
+  });
+
+  it('support classnames and styles for select', () => {
+    const customClassNames = {
+      prefix: 'custom-prefix',
+      suffix: 'custom-suffix',
+      input: 'custom-input',
+      popup: {
+        list: 'custom-list',
+        listItem: 'custom-item',
+      },
+    };
+    const customStyle = {
+      prefix: { color: 'rgb(255, 0, 0)' },
+      suffix: { color: 'rgb(0, 128, 0)' },
+      input: { color: 'rgb(0, 0, 0)' },
+      popup: {
+        list: { color: 'rgb(255, 255, 0)' },
+        listItem: { color: 'rgb(0, 0, 255)' },
+      },
+    };
+    const { container } = render(
+      <Select
+        open
+        classNames={customClassNames}
+        styles={customStyle}
+        suffix={<div>arrow</div>}
+        prefix="Foobar"
+        value={['bamboo']}
+        mode="multiple"
+        options={[
+          { value: 'jack', label: 'Jack' },
+          { value: 'lucy', label: 'Lucy' },
+        ]}
+      />,
+    );
+
+    const prefix = container.querySelector('.rc-select-prefix');
+    const suffix = container.querySelector('.rc-select-suffix');
+    const item = container.querySelector('.rc-select-item-option');
+    const list = container.querySelector('.rc-select-dropdown-list');
+    const input = container.querySelector('input');
+    expect(prefix).toHaveClass(customClassNames.prefix);
+    expect(prefix).toHaveStyle(customStyle.prefix);
+    expect(suffix).toHaveClass(customClassNames.suffix);
+    expect(suffix).toHaveStyle(customStyle.suffix);
+    expect(item).toHaveClass(customClassNames.popup.listItem);
+    expect(item).toHaveStyle(customStyle.popup.listItem);
+    expect(list).toHaveClass(customClassNames.popup.list);
+    expect(list).toHaveStyle(customStyle.popup.list);
+    expect(input).toHaveClass(customClassNames.input);
+    expect(input).toHaveStyle(customStyle.input);
+  });
+
+  it('support classnames and styles for baseSelect', () => {
+    const customClassNames = {
+      prefix: 'custom-prefix',
+      suffix: 'custom-suffix',
+      input: 'custom-input',
+    };
+    const customStyle = {
+      prefix: { color: 'rgb(255, 0, 0)' },
+      suffix: { color: 'rgb(0, 128, 0)' },
+      input: { color: 'rgb(0, 0, 0)' },
+    };
+    const OptionList = React.forwardRef<RefOptionListProps, any>((props, ref) => {
+      return <div ref={ref as unknown as React.Ref<HTMLDivElement>}>Option List</div>;
+    });
+    const { container } = render(
+      <BaseSelect
+        displayValues={[]}
+        prefixCls="rc-select"
+        id="base-select"
+        open
+        classNames={customClassNames}
+        styles={customStyle}
+        suffix={<div>arrow</div>}
+        prefix="Foobar"
+        onDisplayValuesChange={() => {}}
+        searchValue=""
+        onSearch={() => {}}
+        OptionList={OptionList}
+        emptyOptions={false}
+      />,
+    );
+    const prefix = container.querySelector('.rc-select-prefix');
+    const suffix = container.querySelector('.rc-select-suffix');
+    const input = container.querySelector('input');
+    expect(prefix).toHaveClass(customClassNames.prefix);
+    expect(prefix).toHaveStyle(customStyle.prefix);
+    expect(suffix).toHaveClass(customClassNames.suffix);
+    expect(suffix).toHaveStyle(customStyle.suffix);
+    expect(input).toHaveClass(customClassNames.input);
+    expect(input).toHaveStyle(customStyle.input);
+  });
+
+  describe('combine showSearch', () => {
+    let errorSpy;
+
+    beforeAll(() => {
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => null);
+    });
+
+    beforeEach(() => {
+      errorSpy.mockReset();
+      resetWarned();
+    });
+
+    afterAll(() => {
+      errorSpy.mockRestore();
+    });
+    const currentSearchFn = jest.fn();
+    const legacySearchFn = jest.fn();
+
+    const LegacyDemo = (props) => {
+      return (
+        <Select
+          open
+          {...props}
+          options={[
+            { value: 'a', label: '1' },
+            { value: 'b', label: '2' },
+            { value: 'c', label: '12' },
+          ]}
+        />
+      );
+    };
+    const CurrentDemo = (props) => {
+      return (
+        <Select
+          open
+          showSearch={props}
+          options={[
+            { value: 'a', label: '1' },
+            { value: 'b', label: '2' },
+            { value: 'c', label: '12' },
+          ]}
+        />
+      );
+    };
+    it('onSearch', () => {
+      const { container } = render(
+        <>
+          <div id="test1">
+            <LegacyDemo onSearch={legacySearchFn} />
+          </div>
+          <div id="test2">
+            <CurrentDemo onSearch={currentSearchFn} />
+          </div>
+        </>,
+      );
+      const legacyInput = container.querySelector<HTMLInputElement>('#test1 input');
+      const currentInput = container.querySelector<HTMLInputElement>('#test2 input');
+      fireEvent.change(legacyInput, { target: { value: '2' } });
+      fireEvent.change(currentInput, { target: { value: '2' } });
+      expect(currentSearchFn).toHaveBeenCalledWith('2');
+      expect(legacySearchFn).toHaveBeenCalledWith('2');
+    });
+    it('searchValue', () => {
+      const { container } = render(
+        <>
+          <div id="test1">
+            <LegacyDemo searchValue="1" showSearch />
+          </div>
+          <div id="test2">
+            <CurrentDemo searchValue="1" />
+          </div>
+        </>,
+      );
+      const legacyInput = container.querySelector<HTMLInputElement>('#test1 input');
+      const currentInput = container.querySelector<HTMLInputElement>('#test2 input');
+      expect(legacyInput).toHaveValue('1');
+      expect(currentInput).toHaveValue('1');
+      expect(legacyInput.value).toBe(currentInput.value);
+    });
+    it('option:sort,FilterProp ', () => {
+      const { container } = render(
+        <>
+          <div id="test1">
+            <LegacyDemo
+              searchValue="2"
+              showSearch
+              filterSort={(a, b) => {
+                return Number(b.label) - Number(a.label);
+              }}
+              optionFilterProp="label"
+            />
+          </div>
+          <div id="test2">
+            <CurrentDemo
+              searchValue="2"
+              filterSort={(a, b) => {
+                return Number(b.label) - Number(a.label);
+              }}
+              optionFilterProp="label"
+            />
+          </div>
+        </>,
+      );
+      const items = container.querySelectorAll<HTMLDivElement>('.rc-select-item-option');
+      expect(items.length).toBe(4);
+      expect(items[0].title).toBe('12');
+      expect(items[2].title).toBe('12');
+    });
+    it('autoClearSearchValue', () => {
+      const { container } = render(
+        <>
+          <div id="test1">
+            <LegacyDemo showSearch autoClearSearchValue={false} />
+          </div>
+          <div id="test2">
+            <CurrentDemo autoClearSearchValue={false} />
+          </div>
+        </>,
+      );
+      const legacyInput = container.querySelector<HTMLInputElement>('#test1 input');
+      const currentInput = container.querySelector<HTMLInputElement>('#test2 input');
+      fireEvent.change(legacyInput, { target: { value: 'a' } });
+      fireEvent.change(currentInput, { target: { value: 'a' } });
+      expect(legacyInput).toHaveValue('a');
+      expect(currentInput).toHaveValue('a');
+      const items = container.querySelectorAll<HTMLDivElement>('.rc-select-item-option');
+      fireEvent.click(items[0]);
+      fireEvent.click(items[1]);
+      expect(legacyInput).toHaveValue('a');
+      expect(currentInput).toHaveValue('a');
+    });
+
+    it.each([
+      // [description, props, shouldExist]
+      ['showSearch=false and mode=undefined', { showSearch: false }, false],
+      ['showSearch=undefined and mode=undefined', {}, false],
+      ['showSearch=undefined and mode=tags', { mode: 'tags' }, true],
+      ['showSearch=false and mode=tags', { showSearch: false, mode: 'tags' }, true],
+      ['showSearch=true and mode=undefined', { showSearch: true }, true],
+    ])('%s', (_, props: { showSearch?: boolean; mode?: 'tags' }, shouldExist) => {
+      const { container } = render(<Select options={[{ value: 'a', label: '1' }]} {...props} />);
+      const inputNode = container.querySelector('input');
+      if (shouldExist) {
+        expect(inputNode).not.toHaveAttribute('readonly');
+      } else {
+        expect(inputNode).toHaveAttribute('readonly');
+      }
+    });
+
+    it('should has focus class when focus', () => {
+      const { container } = render(
+        <StrictMode>
+          <Select options={[{ value: 'a', label: '1' }]} />
+        </StrictMode>,
+      );
+      const inputNode = container.querySelector('input');
+      fireEvent.focus(inputNode);
+      const select = container.querySelector('.rc-select');
+      expect(select).toHaveClass('rc-select-focused');
+    });
+  });
+
+  it('should not pass extra props to the selected item display', () => {
+    const { container } = render(
+      <Select
+        value="1"
+        open
+        options={[
+          {
+            value: '1',
+            label: 'One',
+            className: 'my-option-class',
+            style: { color: 'rgb(255, 0, 0)' },
+            title: 'my-title',
+            ['xxx' as any]: 'should-not-be-here',
+          },
+        ]}
+      />,
+    );
+
+    const selectedItem = container.querySelector('.rc-select-content-value');
+
+    expect(selectedItem).toBeTruthy();
+    expect(selectedItem).toHaveClass('my-option-class');
+    expect(selectedItem).toHaveStyle({ color: 'rgb(255, 0, 0)' });
+    expect(selectedItem).toHaveAttribute('title', 'my-title');
+
+    expect(selectedItem).not.toHaveAttribute('xxx');
+  });
+
+  describe('Space key behavior with showSearch', () => {
+    it('should not call preventDefault on space when showSearch is enabled', () => {
+      const { container } = render(
+        <Select showSearch options={[{ value: 'test', label: 'test' }]} />,
+      );
+
+      const input = container.querySelector('input');
+      input.focus();
+
+      const keyDownEvent = new KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+      });
+      const preventDefaultSpy = jest.spyOn(keyDownEvent, 'preventDefault');
+
+      input.dispatchEvent(keyDownEvent);
+
+      expect(preventDefaultSpy).not.toHaveBeenCalled();
+    });
+
+    it('should call preventDefault on space when showSearch is disabled', () => {
+      const { container } = render(<Select options={[{ value: 'test', label: 'test' }]} />);
+
+      const input = container.querySelector('input');
+      input.focus();
+
+      const keyDownEvent = new KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+      });
+      const preventDefaultSpy = jest.spyOn(keyDownEvent, 'preventDefault');
+
+      input.dispatchEvent(keyDownEvent);
+
+      expect(preventDefaultSpy).toHaveBeenCalled();
+    });
+
+    it('should not call preventDefault on space in combobox mode', () => {
+      const { container } = render(
+        <Select mode="combobox" options={[{ value: 'test', label: 'test' }]} />,
+      );
+
+      const input = container.querySelector('input');
+      input.focus();
+
+      const keyDownEvent = new KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+      });
+      const preventDefaultSpy = jest.spyOn(keyDownEvent, 'preventDefault');
+
+      input.dispatchEvent(keyDownEvent);
+
+      expect(preventDefaultSpy).not.toHaveBeenCalled();
+    });
   });
 });

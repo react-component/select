@@ -1,17 +1,19 @@
-import type { AlignType, BuildInPlacements } from '@rc-component/trigger/lib/interface';
-import classNames from 'classnames';
-import useLayoutEffect from 'rc-util/lib/hooks/useLayoutEffect';
-import useMergedState from 'rc-util/lib/hooks/useMergedState';
-import isMobile from 'rc-util/lib/isMobile';
-import KeyCode from 'rc-util/lib/KeyCode';
-import { useComposeRef } from 'rc-util/lib/ref';
-import type { ScrollConfig, ScrollTo } from 'rc-virtual-list/lib/List';
+import type { AlignType, BuildInPlacements } from '@rc-component/trigger';
+import { clsx } from 'clsx';
+import {
+  type AllowClearConfig,
+  getDOM,
+  isNonNullable,
+  isReactRenderable,
+  useEvent,
+} from '@rc-component/util';
+import type { ScrollConfig, ScrollTo } from '@rc-component/virtual-list';
 import * as React from 'react';
-import { useAllowClear } from './hooks/useAllowClear';
-import { BaseSelectContext } from './hooks/useBaseProps';
-import useDelayReset from './hooks/useDelayReset';
-import useLock from './hooks/useLock';
-import useSelectTriggerControl from './hooks/useSelectTriggerControl';
+import { useAllowClear } from '../hooks/useAllowClear';
+import { BaseSelectContext } from '../hooks/useBaseProps';
+import type { BaseSelectContextProps } from '../hooks/useBaseProps';
+import useLock from '../hooks/useLock';
+import useSelectTriggerControl, { isInside } from '../hooks/useSelectTriggerControl';
 import type {
   DisplayInfoType,
   DisplayValueType,
@@ -20,13 +22,35 @@ import type {
   RawValueType,
   RenderDOMFunc,
   RenderNode,
-} from './interface';
-import type { RefSelectorProps } from './Selector';
-import Selector from './Selector';
-import type { RefTriggerProps } from './SelectTrigger';
-import SelectTrigger from './SelectTrigger';
-import TransBtn from './TransBtn';
-import { getSeparatedContent } from './utils/valueUtil';
+} from '../interface';
+import type { RefTriggerProps } from '../SelectTrigger';
+import SelectTrigger from '../SelectTrigger';
+import { getSeparatedContent, isValidCount } from '../utils/valueUtil';
+import Polite from './Polite';
+import useOpen, { macroTask } from '../hooks/useOpen';
+import type { SelectInputRef } from '../SelectInput';
+import SelectInput from '../SelectInput';
+import type { ComponentsConfig } from '../hooks/useComponents';
+import useComponents from '../hooks/useComponents';
+
+export type BaseSelectSemanticName =
+  | 'prefix'
+  | 'suffix'
+  | 'input'
+  | 'clear'
+  | 'placeholder'
+  | 'content'
+  | 'item'
+  | 'itemContent'
+  | 'itemRemove';
+
+/**
+ * ZombieJ:
+ * We are currently refactoring the semantic structure of the component. Changelog:
+ * - Remove `suffixIcon` and change to `suffix`.
+ * - Add `components.root` for replacing response element.
+ *   - Remove `getInputElement` and `getRawInputElement` since we can use `components.input` instead.
+ */
 
 export type {
   DisplayInfoType,
@@ -37,21 +61,6 @@ export type {
   RenderNode,
   RawValueType,
 };
-
-const DEFAULT_OMIT_PROPS = [
-  'value',
-  'onChange',
-  'removeIcon',
-  'placeholder',
-  'autoFocus',
-  'maxTagCount',
-  'maxTagTextLength',
-  'maxTagPlaceholder',
-  'choiceTransitionName',
-  'onInputKeyDown',
-  'onPopupScroll',
-  'tabIndex',
-] as const;
 export interface RefOptionListProps {
   onKeyDown: React.KeyboardEventHandler;
   onKeyUp: React.KeyboardEventHandler;
@@ -64,12 +73,15 @@ export type CustomTagProps = {
   disabled: boolean;
   onClose: (event?: React.MouseEvent<HTMLElement, MouseEvent>) => void;
   closable: boolean;
+  isMaxTag: boolean;
+  index: number;
 };
 
 export interface BaseSelectRef {
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
   blur: () => void;
   scrollTo: ScrollTo;
+  nativeElement: HTMLElement;
 }
 
 export interface BaseSelectPrivateProps {
@@ -122,21 +134,33 @@ export interface BaseSelectPrivateProps {
 
 export type BaseSelectPropsWithoutPrivate = Omit<BaseSelectProps, keyof BaseSelectPrivateProps>;
 
-export interface BaseSelectProps extends BaseSelectPrivateProps, React.AriaAttributes {
+export interface BaseSelectProps
+  extends
+    BaseSelectPrivateProps,
+    React.AriaAttributes,
+    Pick<React.HTMLAttributes<HTMLElement>, 'role'> {
+  // Style
   className?: string;
   style?: React.CSSProperties;
-  title?: string;
+  classNames?: Partial<Record<BaseSelectSemanticName, string>>;
+  styles?: Partial<Record<BaseSelectSemanticName, React.CSSProperties>>;
+
+  // Selector
   showSearch?: boolean;
   tagRender?: (props: CustomTagProps) => React.ReactElement;
   direction?: 'ltr' | 'rtl';
-  maxLength?: number;
+  autoFocus?: boolean;
+  autoComplete?: string;
+  placeholder?: React.ReactNode;
+  maxCount?: number;
 
   // MISC
+  title?: string;
   tabIndex?: number;
-  autoFocus?: boolean;
   notFoundContent?: React.ReactNode;
-  placeholder?: React.ReactNode;
   onClear?: () => void;
+  maxLength?: number;
+  showScrollBar?: boolean | 'optional';
 
   choiceTransitionName?: string;
 
@@ -150,13 +174,13 @@ export interface BaseSelectProps extends BaseSelectPrivateProps, React.AriaAttri
   // >>> Open
   open?: boolean;
   defaultOpen?: boolean;
-  onDropdownVisibleChange?: (open: boolean) => void;
+  onPopupVisibleChange?: (open: boolean) => void;
 
   // >>> Customize Input
   /** @private Internal usage. Do not use in your production. */
-  getInputElement?: () => JSX.Element;
+  getInputElement?: () => React.ReactElement;
   /** @private Internal usage. Do not use in your production. */
-  getRawInputElement?: () => JSX.Element;
+  getRawInputElement?: () => React.ReactElement;
 
   // >>> Selector
   maxTagTextLength?: number;
@@ -164,27 +188,32 @@ export interface BaseSelectProps extends BaseSelectPrivateProps, React.AriaAttri
   maxTagPlaceholder?: React.ReactNode | ((omittedValues: DisplayValueType[]) => React.ReactNode);
 
   // >>> Search
-  tokenSeparators?: string[];
+  tokenSeparators?: string[] | ((input: string) => string[]);
 
   // >>> Icons
-  allowClear?: boolean | { clearIcon?: RenderNode };
+  allowClear?: boolean | AllowClearConfig;
+  prefix?: React.ReactNode;
+  /** @deprecated Please use `suffix` instead. */
   suffixIcon?: RenderNode;
+  suffix?: RenderNode;
   /**
    * Clear all icon
    * @deprecated Please use `allowClear` instead
    **/
-  clearIcon?: RenderNode;
+  clearIcon?: React.ReactNode;
   /** Selector remove icon */
   removeIcon?: RenderNode;
 
-  // >>> Dropdown
+  // >>> Dropdown/Popup
   animation?: string;
   transitionName?: string;
-  dropdownStyle?: React.CSSProperties;
-  dropdownClassName?: string;
-  dropdownMatchSelectWidth?: boolean | number;
-  dropdownRender?: (menu: React.ReactElement) => React.ReactElement;
-  dropdownAlign?: AlignType;
+
+  popupStyle?: React.CSSProperties;
+  popupClassName?: string;
+  popupMatchSelectWidth?: boolean | number;
+  popupRender?: (menu: React.ReactElement) => React.ReactElement;
+  popupAlign?: AlignType;
+
   placement?: Placement;
   builtinPlacements?: BuildInPlacements;
   getPopupContainer?: RenderDOMFunc;
@@ -203,19 +232,23 @@ export interface BaseSelectProps extends BaseSelectPrivateProps, React.AriaAttri
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
+
+  // >>> Components
+  components?: ComponentsConfig;
 }
 
-export function isMultiple(mode: Mode) {
-  return mode === 'tags' || mode === 'multiple';
-}
+export const isMultiple = (mode: Mode) => mode === 'tags' || mode === 'multiple';
 
 const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref) => {
   const {
     id,
     prefixCls,
     className,
+    styles,
+    classNames,
     showSearch,
     tagRender,
+    showScrollBar = 'optional',
     direction,
     omitDomProps,
 
@@ -225,6 +258,8 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     emptyOptions,
     notFoundContent = 'Not Found',
     onClear,
+    maxCount,
+    placeholder,
 
     // Mode
     mode,
@@ -240,7 +275,7 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     // Open
     open,
     defaultOpen,
-    onDropdownVisibleChange,
+    onPopupVisibleChange,
 
     // Active
     activeValue,
@@ -256,6 +291,8 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
 
     // Icons
     allowClear,
+    prefix,
+    suffix,
     suffixIcon,
     clearIcon,
 
@@ -263,11 +300,11 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     OptionList,
     animation,
     transitionName,
-    dropdownStyle,
-    dropdownClassName,
-    dropdownMatchSelectWidth,
-    dropdownRender,
-    dropdownAlign,
+    popupStyle,
+    popupClassName,
+    popupMatchSelectWidth,
+    popupRender,
+    popupAlign,
     placement,
     builtinPlacements,
     getPopupContainer,
@@ -282,51 +319,34 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     onKeyDown,
     onMouseDown,
 
+    // Components
+    components,
+
     // Rest Props
     ...restProps
   } = props;
 
   // ============================== MISC ==============================
   const multiple = isMultiple(mode);
-  const mergedShowSearch =
-    (showSearch !== undefined ? showSearch : multiple) || mode === 'combobox';
-
-  const domProps = {
-    ...restProps,
-  } as Omit<keyof typeof restProps, (typeof DEFAULT_OMIT_PROPS)[number]>;
-
-  DEFAULT_OMIT_PROPS.forEach((propName) => {
-    delete domProps[propName];
-  });
-
-  omitDomProps?.forEach((propName) => {
-    delete domProps[propName];
-  });
-
-  // ============================= Mobile =============================
-  const [mobile, setMobile] = React.useState(false);
-  React.useEffect(() => {
-    // Only update on the client side
-    setMobile(isMobile());
-  }, []);
 
   // ============================== Refs ==============================
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const selectorDomRef = React.useRef<HTMLDivElement>(null);
+  const containerRef = React.useRef<SelectInputRef>(null);
   const triggerRef = React.useRef<RefTriggerProps>(null);
-  const selectorRef = React.useRef<RefSelectorProps>(null);
   const listRef = React.useRef<RefOptionListProps>(null);
-  const blurRef = React.useRef<boolean>(false);
 
   /** Used for component focused management */
-  const [mockFocused, setMockFocused, cancelSetMockFocused] = useDelayReset();
+  const [focused, setFocused] = React.useState(false);
 
   // =========================== Imperative ===========================
   React.useImperativeHandle(ref, () => ({
-    focus: selectorRef.current?.focus,
-    blur: selectorRef.current?.blur,
+    focus: containerRef.current?.focus,
+    blur: containerRef.current?.blur,
     scrollTo: (arg) => listRef.current?.scrollTo(arg),
+    nativeElement: getDOM(containerRef.current) as HTMLElement,
   }));
+
+  // =========================== Components ===========================
+  const mergedComponents = useComponents(components, getInputElement, getRawInputElement);
 
   // ========================== Search Value ==========================
   const mergedSearchValue = React.useMemo(() => {
@@ -344,66 +364,54 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
   const customizeInputElement: React.ReactElement =
     (mode === 'combobox' && typeof getInputElement === 'function' && getInputElement()) || null;
 
-  // Used for customize replacement for `rc-cascader`
-  const customizeRawInputElement: React.ReactElement =
-    typeof getRawInputElement === 'function' && getRawInputElement();
-
-  const customizeRawInputRef = useComposeRef<HTMLElement>(
-    selectorDomRef,
-    customizeRawInputElement?.props?.ref,
-  );
-
   // ============================== Open ==============================
-  // SSR not support Portal which means we need delay `open` for the first time render
-  const [rendered, setRendered] = React.useState(false);
-  useLayoutEffect(() => {
-    setRendered(true);
-  }, []);
+  // Not trigger `open` when `notFoundContent` is empty
+  const emptyListContent = !isReactRenderable(notFoundContent) && emptyOptions;
 
-  const [innerOpen, setInnerOpen] = useMergedState<boolean>(false, {
-    defaultValue: defaultOpen,
-    value: open,
-  });
-
-  let mergedOpen = rendered ? innerOpen : false;
-
-  // Not trigger `open` in `combobox` when `notFoundContent` is empty
-  const emptyListContent = !notFoundContent && emptyOptions;
-  if (disabled || (emptyListContent && mergedOpen && mode === 'combobox')) {
-    mergedOpen = false;
-  }
-  const triggerOpen = emptyListContent ? false : mergedOpen;
-
-  const onToggleOpen = React.useCallback(
-    (newOpen?: boolean) => {
-      const nextOpen = newOpen !== undefined ? newOpen : !mergedOpen;
-
-      if (!disabled) {
-        setInnerOpen(nextOpen);
-
-        if (mergedOpen !== nextOpen) {
-          onDropdownVisibleChange?.(nextOpen);
-        }
-      }
-    },
-    [disabled, mergedOpen, setInnerOpen, onDropdownVisibleChange],
+  const [rawOpen, mergedOpen, triggerOpen, lockOptions] = useOpen(
+    defaultOpen || false,
+    open,
+    onPopupVisibleChange,
+    (nextOpen) => (disabled || emptyListContent ? false : nextOpen),
   );
 
   // ============================= Search =============================
-  const tokenWithEnter = React.useMemo(
-    () => (tokenSeparators || []).some((tokenSeparator) => ['\n', '\r\n'].includes(tokenSeparator)),
+  const tokenWithEnter = React.useMemo<boolean>(
+    () =>
+      typeof tokenSeparators === 'function' ||
+      (tokenSeparators || []).some((tokenSeparator) => ['\n', '\r\n'].includes(tokenSeparator)),
     [tokenSeparators],
   );
 
+  const splitByTokenSeparators = React.useMemo<
+    (input: string, end?: number) => string[] | null
+  >(() => {
+    if (typeof tokenSeparators === 'function') {
+      return (input: string, end?: number) => {
+        const tokens = tokenSeparators(input);
+        const isUnchanged = Array.isArray(tokens) && tokens.length === 1 && tokens[0] === input;
+
+        if (!Array.isArray(tokens) || !tokens.length || isUnchanged) {
+          return null;
+        }
+
+        return typeof end !== 'undefined' ? tokens.slice(0, end) : tokens;
+      };
+    }
+
+    return (input: string, end?: number) => getSeparatedContent(input, tokenSeparators, end);
+  }, [tokenSeparators]);
+
   const onInternalSearch = (searchText: string, fromTyping: boolean, isCompositing: boolean) => {
+    if (multiple && isValidCount(maxCount) && displayValues.length >= maxCount) {
+      return;
+    }
     let ret = true;
     let newSearchText = searchText;
     onActiveValueChange?.(null);
 
-    // Check if match the `tokenSeparators`
-    const patchLabels: string[] = isCompositing
-      ? null
-      : getSeparatedContent(searchText, tokenSeparators);
+    const cap = isValidCount(maxCount) ? maxCount - displayValues.length : undefined;
+    const patchLabels = isCompositing ? null : splitByTokenSeparators(searchText, cap);
 
     // Ignore combobox since it's not split-able
     if (mode !== 'combobox' && patchLabels) {
@@ -412,7 +420,7 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
       onSearchSplit?.(patchLabels);
 
       // Should close when paste finish
-      onToggleOpen(false);
+      triggerOpen(false);
 
       // Tell Selector that break next actions
       ret = false;
@@ -422,6 +430,11 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
       onSearch(newSearchText, {
         source: fromTyping ? 'typing' : 'effect',
       });
+    }
+
+    // Open if from typing
+    if (searchText && fromTyping && ret) {
+      triggerOpen(true);
     }
 
     return ret;
@@ -438,25 +451,25 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     onSearch(searchText, { source: 'submit' });
   };
 
-  // Close will clean up single mode search text
+  // Clean up search value when the dropdown is closed.
+  // We use `rawOpen` here to avoid clearing the search input when the dropdown is
+  // programmatically closed due to `notFoundContent={null}` and no matching options.
+  // This allows the user to continue typing their search query.
   React.useEffect(() => {
-    if (!mergedOpen && !multiple && mode !== 'combobox') {
+    if (!rawOpen && !multiple && mode !== 'combobox') {
       onInternalSearch('', false, false);
     }
-  }, [mergedOpen]);
+  }, [rawOpen]);
 
   // ============================ Disabled ============================
   // Close dropdown & remove focus state when disabled change
   React.useEffect(() => {
-    if (innerOpen && disabled) {
-      setInnerOpen(false);
-    }
-
     // After onBlur is triggered, the focused does not need to be reset
-    if (disabled && !blurRef.current) {
-      setMockFocused(false);
+    if (disabled) {
+      triggerOpen(false);
+      setFocused(false);
     }
-  }, [disabled]);
+  }, [disabled, mergedOpen]);
 
   // ============================ Keyboard ============================
   /**
@@ -466,21 +479,28 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
    * - false: Search text is not empty when first time backspace down
    */
   const [getClearLock, setClearLock] = useLock();
+  const keyLockRef = React.useRef(false);
 
   // KeyDown
-  const onInternalKeyDown: React.KeyboardEventHandler<HTMLDivElement> = (event, ...rest) => {
+  const onInternalKeyDown: React.KeyboardEventHandler<HTMLDivElement> = (event) => {
     const clearLock = getClearLock();
-    const { which } = event;
+    const { key } = event;
 
-    if (which === KeyCode.ENTER) {
-      // Do not submit form when type in the input
-      if (mode !== 'combobox') {
+    const isEnterKey = key === 'Enter';
+    const isSpaceKey = key === ' ';
+
+    // Enter or Space opens dropdown (ARIA combobox: spacebar should open)
+    if (isEnterKey || isSpaceKey) {
+      // Do not submit form when type in the input; prevent Space from scrolling page
+      const isCombobox = mode === 'combobox';
+      const isEditable = isCombobox || showSearch;
+      if ((isSpaceKey && !isEditable) || (isEnterKey && !isCombobox)) {
         event.preventDefault();
       }
 
       // We only manage open state here, close logic should handle by list component
       if (!mergedOpen) {
-        onToggleOpen(true);
+        triggerOpen(true);
       }
     }
 
@@ -488,7 +508,7 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
 
     // Remove value by `backspace`
     if (
-      which === KeyCode.BACKSPACE &&
+      key === 'Backspace' &&
       !clearLock &&
       multiple &&
       !mergedSearchValue &&
@@ -515,65 +535,79 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
       }
     }
 
-    if (mergedOpen && listRef.current) {
-      listRef.current.onKeyDown(event, ...rest);
+    if (mergedOpen && (!isEnterKey || !keyLockRef.current) && !isSpaceKey) {
+      // Lock the Enter key after it is pressed to avoid repeated triggering of the onChange event.
+      if (isEnterKey) {
+        keyLockRef.current = true;
+      }
+      listRef.current?.onKeyDown(event);
     }
 
-    onKeyDown?.(event, ...rest);
+    onKeyDown?.(event);
   };
 
   // KeyUp
   const onInternalKeyUp: React.KeyboardEventHandler<HTMLDivElement> = (event, ...rest) => {
-    if (mergedOpen && listRef.current) {
-      listRef.current.onKeyUp(event, ...rest);
+    if (mergedOpen) {
+      listRef.current?.onKeyUp(event, ...rest);
     }
-
+    if (event.key === 'Enter') {
+      keyLockRef.current = false;
+    }
     onKeyUp?.(event, ...rest);
   };
 
   // ============================ Selector ============================
-  const onSelectorRemove = (val: DisplayValueType) => {
+  const onSelectorRemove = useEvent((val: DisplayValueType) => {
     const newValues = displayValues.filter((i) => i !== val);
 
     onDisplayValuesChange(newValues, {
       type: 'remove',
       values: [val],
     });
+  });
+
+  const onInputBlur = () => {
+    // Unlock the Enter key after the input blur; otherwise, the Enter key needs to be pressed twice to trigger the correct effect.
+    keyLockRef.current = false;
   };
 
   // ========================== Focus / Blur ==========================
-  /** Record real focus status */
-  const focusRef = React.useRef<boolean>(false);
+  const getSelectElements = () => [
+    getDOM(containerRef.current),
+    triggerRef.current?.getPopupElement(),
+  ];
 
-  const onContainerFocus: React.FocusEventHandler<HTMLElement> = (...args) => {
-    setMockFocused(true);
+  // Close when click on non-select element
+  useSelectTriggerControl(getSelectElements, mergedOpen, triggerOpen, !!mergedComponents.root);
+
+  // ========================== Focus / Blur ==========================
+  const internalMouseDownRef = React.useRef(false);
+
+  const onInternalFocus: React.FocusEventHandler<HTMLElement> = (event) => {
+    setFocused(true);
 
     if (!disabled) {
-      if (onFocus && !focusRef.current) {
-        onFocus(...args);
-      }
-
       // `showAction` should handle `focus` if set
       if (showAction.includes('focus')) {
-        onToggleOpen(true);
+        triggerOpen(true);
       }
-    }
 
-    focusRef.current = true;
+      onFocus?.(event);
+    }
   };
 
-  const onContainerBlur: React.FocusEventHandler<HTMLElement> = (...args) => {
-    blurRef.current = true;
-
-    setMockFocused(false, () => {
-      focusRef.current = false;
-      blurRef.current = false;
-      onToggleOpen(false);
-    });
-
-    if (disabled) {
-      return;
+  const onRootBlur = () => {
+    // Delay close should check the activeElement
+    if (mergedOpen && !internalMouseDownRef.current) {
+      triggerOpen(false, {
+        cancelFun: () => isInside(getSelectElements(), document.activeElement as HTMLElement),
+      });
     }
+  };
+
+  const onInternalBlur: React.FocusEventHandler<HTMLElement> = (event) => {
+    setFocused(false);
 
     if (mergedSearchValue) {
       // `tags` mode should move `searchValue` into values
@@ -587,44 +621,29 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
       }
     }
 
-    if (onBlur) {
-      onBlur(...args);
+    onRootBlur();
+
+    if (!disabled) {
+      onBlur?.(event);
     }
   };
 
-  // Give focus back of Select
-  const activeTimeoutIds: any[] = [];
-  React.useEffect(
-    () => () => {
-      activeTimeoutIds.forEach((timeoutId) => clearTimeout(timeoutId));
-      activeTimeoutIds.splice(0, activeTimeoutIds.length);
-    },
-    [],
-  );
-
-  const onInternalMouseDown: React.MouseEventHandler<HTMLDivElement> = (event, ...restArgs) => {
+  const onRootMouseDown: React.MouseEventHandler<HTMLDivElement> = (event, ...restArgs) => {
     const { target } = event;
     const popupElement: HTMLDivElement = triggerRef.current?.getPopupElement();
 
     // We should give focus back to selector if clicked item is not focusable
-    if (popupElement && popupElement.contains(target as HTMLElement)) {
-      const timeoutId = setTimeout(() => {
-        const index = activeTimeoutIds.indexOf(timeoutId);
-        if (index !== -1) {
-          activeTimeoutIds.splice(index, 1);
-        }
-
-        cancelSetMockFocused();
-
-        if (!mobile && !popupElement.contains(document.activeElement)) {
-          selectorRef.current?.focus();
-        }
-      });
-
-      activeTimeoutIds.push(timeoutId);
+    if (popupElement?.contains(target as HTMLElement) && triggerOpen) {
+      // Tell `open` not to close since it's safe in the popup
+      triggerOpen(true);
     }
 
     onMouseDown?.(event, ...restArgs);
+
+    internalMouseDownRef.current = true;
+    macroTask(() => {
+      internalMouseDownRef.current = false;
+    });
   };
 
   // ============================ Dropdown ============================
@@ -636,66 +655,70 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
 
   // Used for raw custom input trigger
   let onTriggerVisibleChange: null | ((newOpen: boolean) => void);
-  if (customizeRawInputElement) {
+  if (!!mergedComponents.root) {
     onTriggerVisibleChange = (newOpen: boolean) => {
-      onToggleOpen(newOpen);
+      triggerOpen(newOpen);
     };
   }
 
-  // Close when click on non-select element
-  useSelectTriggerControl(
-    () => [containerRef.current, triggerRef.current?.getPopupElement()],
-    triggerOpen,
-    onToggleOpen,
-    !!customizeRawInputElement,
-  );
-
   // ============================ Context =============================
-  const baseSelectContext = React.useMemo(
+  const baseSelectContext = React.useMemo<BaseSelectContextProps>(
     () => ({
       ...props,
       notFoundContent,
       open: mergedOpen,
+      triggerOpen: mergedOpen,
+      rawOpen,
+      id,
+      showSearch,
+      multiple,
+      toggleOpen: triggerOpen,
+      showScrollBar,
+      styles,
+      classNames,
+      lockOptions,
+    }),
+    [
+      props,
+      notFoundContent,
       triggerOpen,
       id,
-      showSearch: mergedShowSearch,
+      showSearch,
       multiple,
-      toggleOpen: onToggleOpen,
-    }),
-    [props, notFoundContent, triggerOpen, mergedOpen, id, mergedShowSearch, multiple, onToggleOpen],
+      mergedOpen,
+      rawOpen,
+      showScrollBar,
+      styles,
+      classNames,
+      lockOptions,
+    ],
   );
 
   // ==================================================================
   // ==                            Render                            ==
   // ==================================================================
 
-  // ============================= Arrow ==============================
-  const showSuffixIcon = !!suffixIcon || loading;
-  let arrowNode: React.ReactNode;
+  // ============================= Suffix =============================
+  const mergedSuffixIcon: React.ReactNode = React.useMemo(() => {
+    const nextSuffix = suffix ?? suffixIcon;
 
-  if (showSuffixIcon) {
-    arrowNode = (
-      <TransBtn
-        className={classNames(`${prefixCls}-arrow`, {
-          [`${prefixCls}-arrow-loading`]: loading,
-        })}
-        customizeIcon={suffixIcon}
-        customizeIconProps={{
-          loading,
-          searchValue: mergedSearchValue,
-          open: mergedOpen,
-          focused: mockFocused,
-          showSearch: mergedShowSearch,
-        }}
-      />
-    );
-  }
+    if (typeof nextSuffix === 'function') {
+      return nextSuffix({
+        searchValue: mergedSearchValue,
+        open: mergedOpen,
+        focused,
+        showSearch,
+        loading,
+      });
+    }
+    return nextSuffix;
+  }, [suffix, suffixIcon, mergedSearchValue, mergedOpen, focused, showSearch, loading]);
 
   // ============================= Clear ==============================
   const onClearMouseDown: React.MouseEventHandler<HTMLSpanElement> = () => {
     onClear?.();
 
-    selectorRef.current?.focus();
+    containerRef.current?.focus();
 
     onDisplayValuesChange([], {
       type: 'clear',
@@ -704,9 +727,13 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     onInternalSearch('', false, false);
   };
 
-  const { allowClear: mergedAllowClear, clearIcon: clearNode } = useAllowClear(
+  const {
+    allowClear: mergedAllowClear,
+    clearIcon: clearNode,
+    label: clearLabel,
+    tabIndex: clearTabIndex,
+  } = useAllowClear(
     prefixCls,
-    onClearMouseDown,
     displayValues,
     allowClear,
     clearIcon,
@@ -719,114 +746,95 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
   const optionList = <OptionList ref={listRef} />;
 
   // ============================= Select =============================
-  const mergedClassName = classNames(prefixCls, className, {
-    [`${prefixCls}-focused`]: mockFocused,
+  const mergedClassName = clsx(prefixCls, className, {
+    [`${prefixCls}-focused`]: focused,
     [`${prefixCls}-multiple`]: multiple,
     [`${prefixCls}-single`]: !multiple,
-    [`${prefixCls}-allow-clear`]: allowClear,
-    [`${prefixCls}-show-arrow`]: showSuffixIcon,
+    [`${prefixCls}-allow-clear`]: mergedAllowClear,
+    [`${prefixCls}-show-arrow`]: isNonNullable(mergedSuffixIcon),
     [`${prefixCls}-disabled`]: disabled,
     [`${prefixCls}-loading`]: loading,
     [`${prefixCls}-open`]: mergedOpen,
     [`${prefixCls}-customize-input`]: customizeInputElement,
-    [`${prefixCls}-show-search`]: mergedShowSearch,
+    [`${prefixCls}-show-search`]: showSearch,
   });
 
-  // >>> Selector
-  const selectorNode = (
+  // >>> Render
+  let renderNode: React.ReactElement = (
+    <SelectInput
+      {...restProps}
+      // Ref
+      ref={containerRef}
+      // Style
+      prefixCls={prefixCls}
+      className={mergedClassName}
+      // Focus state
+      focused={focused}
+      // UI
+      prefix={prefix}
+      suffix={mergedSuffixIcon}
+      clearIcon={clearNode}
+      clearLabel={clearLabel}
+      clearTabIndex={clearTabIndex}
+      // Type or mode
+      multiple={multiple}
+      mode={mode}
+      // Values
+      displayValues={displayValues}
+      placeholder={placeholder}
+      searchValue={mergedSearchValue}
+      activeValue={activeValue}
+      onSearch={onInternalSearch}
+      onSearchSubmit={onInternalSearchSubmit}
+      onInputBlur={onInputBlur}
+      onFocus={onInternalFocus}
+      onBlur={onInternalBlur}
+      onClearMouseDown={onClearMouseDown}
+      onKeyDown={onInternalKeyDown}
+      onKeyUp={onInternalKeyUp}
+      onSelectorRemove={onSelectorRemove}
+      // Token handling
+      tokenWithEnter={tokenWithEnter}
+      // Open
+      onMouseDown={onRootMouseDown}
+      // Components
+      components={mergedComponents}
+    />
+  );
+
+  renderNode = (
     <SelectTrigger
       ref={triggerRef}
       disabled={disabled}
       prefixCls={prefixCls}
-      visible={triggerOpen}
+      visible={mergedOpen}
       popupElement={optionList}
       animation={animation}
       transitionName={transitionName}
-      dropdownStyle={dropdownStyle}
-      dropdownClassName={dropdownClassName}
+      popupStyle={popupStyle}
+      popupClassName={popupClassName}
       direction={direction}
-      dropdownMatchSelectWidth={dropdownMatchSelectWidth}
-      dropdownRender={dropdownRender}
-      dropdownAlign={dropdownAlign}
+      popupMatchSelectWidth={popupMatchSelectWidth}
+      popupRender={popupRender}
+      popupAlign={popupAlign}
       placement={placement}
       builtinPlacements={builtinPlacements}
       getPopupContainer={getPopupContainer}
       empty={emptyOptions}
-      getTriggerDOMNode={() => selectorDomRef.current}
       onPopupVisibleChange={onTriggerVisibleChange}
       onPopupMouseEnter={onPopupMouseEnter}
+      onPopupMouseDown={onRootMouseDown}
+      onPopupBlur={onRootBlur}
     >
-      {customizeRawInputElement ? (
-        React.cloneElement(customizeRawInputElement, {
-          ref: customizeRawInputRef,
-        })
-      ) : (
-        <Selector
-          {...props}
-          domRef={selectorDomRef}
-          prefixCls={prefixCls}
-          inputElement={customizeInputElement}
-          ref={selectorRef}
-          id={id}
-          showSearch={mergedShowSearch}
-          autoClearSearchValue={autoClearSearchValue}
-          mode={mode}
-          activeDescendantId={activeDescendantId}
-          tagRender={tagRender}
-          values={displayValues}
-          open={mergedOpen}
-          onToggleOpen={onToggleOpen}
-          activeValue={activeValue}
-          searchValue={mergedSearchValue}
-          onSearch={onInternalSearch}
-          onSearchSubmit={onInternalSearchSubmit}
-          onRemove={onSelectorRemove}
-          tokenWithEnter={tokenWithEnter}
-        />
-      )}
+      {renderNode}
     </SelectTrigger>
   );
 
-  // >>> Render
-  let renderNode: React.ReactNode;
-
-  // Render raw
-  if (customizeRawInputElement) {
-    renderNode = selectorNode;
-  } else {
-    renderNode = (
-      <div
-        className={mergedClassName}
-        {...domProps}
-        ref={containerRef}
-        onMouseDown={onInternalMouseDown}
-        onKeyDown={onInternalKeyDown}
-        onKeyUp={onInternalKeyUp}
-        onFocus={onContainerFocus}
-        onBlur={onContainerBlur}
-      >
-        {mockFocused && !mergedOpen && (
-          <span
-            aria-live="polite"
-            style={{ width: 0, height: 0, position: 'absolute', overflow: 'hidden', opacity: 0 }}
-          >
-            {/* Merge into one string to make screen reader work as expect */}
-            {`${displayValues
-              .map(({ label, value }) =>
-                ['number', 'string'].includes(typeof label) ? label : value,
-              )
-              .join(', ')}`}
-          </span>
-        )}
-        {selectorNode}
-        {arrowNode}
-        {mergedAllowClear && clearNode}
-      </div>
-    );
-  }
-
   return (
-    <BaseSelectContext.Provider value={baseSelectContext}>{renderNode}</BaseSelectContext.Provider>
+    <BaseSelectContext.Provider value={baseSelectContext}>
+      <Polite visible={focused && !mergedOpen} values={displayValues} />
+      {renderNode}
+    </BaseSelectContext.Provider>
   );
 });
 

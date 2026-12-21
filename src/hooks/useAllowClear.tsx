@@ -1,48 +1,47 @@
-import TransBtn from '../TransBtn';
-import type { DisplayValueType, Mode, RenderNode } from '../interface';
-import React from 'react';
+import type { DisplayValueType, Mode } from '../interface';
+import type React from 'react';
+import {
+  type AllowClearConfig,
+  isReactRenderable,
+  useAllowClear as useClearConfig,
+} from '@rc-component/util';
+import { useMemo } from 'react';
+
+interface ClearInfo extends AllowClearConfig {
+  allowClear: boolean;
+  clearIcon: React.ReactNode;
+  label: string;
+}
 
 export const useAllowClear = (
   prefixCls: string,
-  onClearMouseDown: React.MouseEventHandler<HTMLSpanElement>,
   displayValues: DisplayValueType[],
-  allowClear?: boolean | { clearIcon?: RenderNode },
-  clearIcon?: RenderNode,
+  allowClear?: boolean | AllowClearConfig,
+  clearIcon?: React.ReactNode,
   disabled: boolean = false,
   mergedSearchValue?: string,
   mode?: Mode,
-) => {
-  const mergedClearIcon = React.useMemo(() => {
-    if (typeof allowClear === 'object') {
-      return allowClear.clearIcon;
-    }
-    if (clearIcon) {
-      return clearIcon;
-    }
-  }, [allowClear, clearIcon]);
+): ClearInfo => {
+  const allowClearConfig = useClearConfig(allowClear);
 
-  const mergedAllowClear = React.useMemo<boolean>(() => {
-    if (
+  return useMemo(() => {
+    const mergedAllowClear =
       !disabled &&
-      !!allowClear &&
+      !allowClearConfig.disabled &&
       (displayValues.length || mergedSearchValue) &&
-      !(mode === 'combobox' && mergedSearchValue === '')
-    ) {
-      return true;
-    }
-    return false;
-  }, [allowClear, disabled, displayValues.length, mergedSearchValue, mode]);
+      !(mode === 'combobox' && mergedSearchValue === '');
 
-  return {
-    allowClear: mergedAllowClear,
-    clearIcon: (
-      <TransBtn
-        className={`${prefixCls}-clear`}
-        onMouseDown={onClearMouseDown}
-        customizeIcon={mergedClearIcon}
-      >
-        ×
-      </TransBtn>
-    ),
-  };
+    return {
+      ...allowClearConfig,
+      allowClear: mergedAllowClear,
+      clearIcon: mergedAllowClear
+        ? isReactRenderable(allowClearConfig.clearIcon)
+          ? allowClearConfig.clearIcon
+          : isReactRenderable(clearIcon)
+            ? clearIcon
+            : '×'
+        : null,
+      label: mergedAllowClear ? (allowClearConfig.label ?? 'Clear') : '',
+    };
+  }, [allowClearConfig, clearIcon, disabled, displayValues.length, mergedSearchValue, mode]);
 };

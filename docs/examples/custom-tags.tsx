@@ -1,9 +1,8 @@
 /* eslint-disable no-console */
 import React from 'react';
-import Select, { Option } from 'rc-select';
+import Select, { Option } from '@rc-component/select';
 import '../../assets/index.less';
 import type { CustomTagProps } from '@/BaseSelect';
-
 
 const children = [];
 for (let i = 10; i < 36; i += 1) {
