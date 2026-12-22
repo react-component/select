@@ -227,6 +227,11 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
         // >>> Select (Tab / Enter)
         case KeyCode.TAB:
         case KeyCode.ENTER: {
+          // Enter / Tab confirming an IME composition belongs to the input method, not the list
+          if (event.nativeEvent?.isComposing) {
+            break;
+          }
+
           // value
           const item = memoFlattenOptions[activeIndex];
           if (!item || item.data.disabled) {

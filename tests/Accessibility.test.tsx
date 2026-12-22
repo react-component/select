@@ -92,6 +92,26 @@ describe('Select.Accessibility', () => {
 
       expect(onChange).toHaveBeenCalledWith(['b'], [expect.objectContaining({ value: 'b' })]);
     });
+
+    it('does not select when Enter confirms an IME composition', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.keyUp(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).toHaveBeenCalledWith('a', expect.objectContaining({ value: 'a' }));
+    });
   });
 
   // https://github.com/ant-design/ant-design/issues/31850
