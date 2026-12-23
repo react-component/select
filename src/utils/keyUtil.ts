@@ -25,11 +25,19 @@ const keyCodes: Record<string, number> = {
   P: KeyCode.P,
 };
 
-export function getKeyCode(event: { key?: string; which?: number; keyCode?: number }): number {
+export function getKeyCode(
+  event: { key?: string; which?: number; keyCode?: number },
+  isComposing = false,
+): number {
   // Keep native layout-dependent codes and the IME composition code (229).
   const legacyCode = event.which || event.keyCode;
   if (legacyCode) {
     return legacyCode;
+  }
+
+  // Skip the key fallback during IME composition; the input method owns these keys.
+  if (isComposing) {
+    return 0;
   }
 
   const { key } = event;

@@ -50,6 +50,18 @@ describe('getKeyCode', () => {
     expect(getKeyCode({ key: 'ö', which: KeyCode.SEMICOLON })).toBe(KeyCode.SEMICOLON);
     expect(getKeyCode({ key: '+', which: KeyCode.NUM_PLUS })).toBe(KeyCode.NUM_PLUS);
   });
+
+  it.each(['ArrowDown', 'ArrowUp', 'Enter', 'Escape'])(
+    'skips the key fallback for composing %s',
+    (key) => {
+      expect(getKeyCode({ key, which: 0, keyCode: 0 }, true)).toBe(0);
+    },
+  );
+
+  it('keeps legacy codes during composition', () => {
+    expect(getKeyCode({ key: 'ArrowDown', which: KeyCode.WIN_IME }, true)).toBe(KeyCode.WIN_IME);
+    expect(getKeyCode({ key: 'Enter', which: KeyCode.ENTER }, true)).toBe(KeyCode.ENTER);
+  });
 });
 
 describe('key-only popup opening', () => {

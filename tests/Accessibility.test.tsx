@@ -2,7 +2,7 @@ import * as React from 'react';
 import { KeyCode } from '@rc-component/util';
 import Select from '../src';
 import { injectRunAllTimers, expectOpen, keyDown, toggleOpen } from './utils/common';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, createEvent, fireEvent, render } from '@testing-library/react';
 
 describe('Select.Accessibility', () => {
   injectRunAllTimers(jest);
@@ -106,6 +106,48 @@ describe('Select.Accessibility', () => {
       expect(onChange).not.toHaveBeenCalled();
 
       fireEvent.keyUp(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).toHaveBeenCalledWith('a', expect.objectContaining({ value: 'a' }));
+    });
+
+    it('does not select when a numeric Enter confirms an IME composition', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      const composing = createEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      // Some browsers report Enter as keyCode 13 while confirming a composition.
+      Object.defineProperty(composing, 'keyCode', { value: KeyCode.ENTER });
+      fireEvent(input, composing);
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate, prevent default, or arm selection on a composing ArrowDown', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      const activeLabel = () =>
+        container.querySelector('.rc-select-item-option-active .rc-select-item-option-content')
+          ?.textContent;
+      expect(activeLabel()).toBe('a');
+
+      const composing = createEvent.keyDown(input, { key: 'ArrowDown', isComposing: true });
+      fireEvent(input, composing);
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(composing.defaultPrevented).toBe(false);
+      expect(activeLabel()).toBe('a');
+
       fireEvent.keyDown(input, { key: 'Enter' });
       act(() => {
         jest.runAllTimers();

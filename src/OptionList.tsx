@@ -192,7 +192,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
   React.useImperativeHandle(ref, () => ({
     onKeyDown: (event) => {
       const { ctrlKey } = event;
-      const which = getKeyCode(event);
+      const which = getKeyCode(event, event.nativeEvent?.isComposing);
       switch (which) {
         // >>> Arrow keys & ctrl + n/p on Mac
         case KeyCode.N:
