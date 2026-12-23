@@ -317,7 +317,8 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
       return null;
     }
     const itemData = item.data || {};
-    const { value, disabled } = itemData;
+    const { value } = item;
+    const { disabled } = itemData;
     const attrs = pickAttrs(itemData, true);
     const mergedLabel = getLabel(item);
     return (
