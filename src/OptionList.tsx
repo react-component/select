@@ -103,9 +103,9 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     for (let i = 0; i < len; i += 1) {
       const current = (index + i * offset + len) % len;
 
-      const { group, data } = memoFlattenOptions[current] || {};
+      const { group, data, value } = memoFlattenOptions[current] || {};
 
-      if (!group && !data?.disabled && (isSelected(data.value) || !overMaxCount)) {
+      if (!group && !data?.disabled && (!overMaxCount || isSelected(value))) {
         return current;
       }
     }
@@ -156,8 +156,10 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     if (!multiple && open && rawValues.size === 1) {
       const value: RawValueType = Array.from(rawValues)[0];
       // Scroll to the option closest to the searchValue if searching.
-      const index = memoFlattenOptions.findIndex(({ data }) =>
-        searchValue ? String(data.value).startsWith(searchValue) : data.value === value,
+      const index = memoFlattenOptions.findIndex(
+        ({ group, value: optionValue }) =>
+          !group &&
+          (searchValue ? String(optionValue).startsWith(searchValue) : optionValue === value),
       );
 
       if (index !== -1) {
