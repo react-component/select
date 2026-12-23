@@ -203,6 +203,25 @@ describe('Select.Accessibility', () => {
       });
     });
 
+    it('reports the mapped value on virtual options', () => {
+      render(
+        <Select
+          open
+          virtual
+          value={0}
+          fieldNames={{ value: 'id' }}
+          options={[
+            { id: 0, label: 'Zero' },
+            { id: 1, label: 'One' },
+          ]}
+        />,
+      );
+      const [selected, other] = document.querySelectorAll('[role="listbox"] [role="option"]');
+      expect(selected).toHaveAttribute('aria-selected', 'true');
+      expect(selected).toHaveTextContent('0');
+      expect(other).toHaveAttribute('aria-selected', 'false');
+    });
+
     it('should have correct aria-posinset and aria-setsize in virtual mode', () => {
       const { container } = render(
         <Select
