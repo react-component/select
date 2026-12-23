@@ -8,7 +8,7 @@ import SelectContext from './SelectContext';
 import TransBtn from './TransBtn';
 import useBaseProps from './hooks/useBaseProps';
 import type { FlattenOptionData } from './interface';
-import { getNextActiveIndex } from './utils/keyUtil';
+import { getKeyCode, getNextActiveIndex } from './utils/keyUtil';
 import { isPlatformMac } from './utils/platformUtil';
 import { isValidCount } from './utils/valueUtil';
 
@@ -191,7 +191,8 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
   // ========================= Keyboard =========================
   React.useImperativeHandle(ref, () => ({
     onKeyDown: (event) => {
-      const { which, ctrlKey } = event;
+      const { ctrlKey } = event;
+      const which = getKeyCode(event, event.nativeEvent?.isComposing);
       switch (which) {
         // >>> Arrow keys & ctrl + n/p on Mac
         case KeyCode.N:
@@ -226,6 +227,11 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
         // >>> Select (Tab / Enter)
         case KeyCode.TAB:
         case KeyCode.ENTER: {
+          // Enter / Tab confirming an IME composition belongs to the input method, not the list
+          if (event.nativeEvent?.isComposing) {
+            break;
+          }
+
           // value
           const item = memoFlattenOptions[activeIndex];
           if (!item || item.data.disabled) {
