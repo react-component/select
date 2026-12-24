@@ -435,6 +435,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       mergedSearchValue,
       mergedFilterOption,
       normalizedOptionFilterProp,
+      childrenAsData,
     );
 
     // Fill options with search value if needed

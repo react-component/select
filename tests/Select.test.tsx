@@ -186,6 +186,62 @@ describe('Select.Basic', () => {
     });
   });
 
+  it('uses the displayed groupLabel for default group search', () => {
+    const options = [
+      {
+        heading: 'Fruit',
+        title: 'internal name',
+        items: [
+          { title: 'Apple', id: 'a1' },
+          { title: 'Banana', id: 'b2' },
+        ],
+      },
+    ];
+    const props = {
+      options,
+      fieldNames: { groupLabel: 'heading', label: 'title', options: 'items', value: 'id' },
+      open: true,
+    };
+    const { container, rerender } = render(
+      <Select {...props} showSearch={{ searchValue: 'FRU' }} />,
+    );
+    const labels = () =>
+      Array.from(
+        container.querySelectorAll('.rc-select-item-option-content'),
+        (node) => node.textContent,
+      );
+
+    expect(labels()).toEqual(['Apple', 'Banana']);
+    rerender(<Select {...props} showSearch={{ searchValue: 'internal' }} />);
+    expect(labels()).toEqual([]);
+    rerender(<Select {...props} showSearch={{ searchValue: 'a1' }} />);
+    expect(labels()).toEqual(['Apple']);
+    rerender(<Select {...props} showSearch={{ searchValue: 'FRU', optionFilterProp: 'id' }} />);
+    expect(labels()).toEqual([]);
+  });
+
+  it('distinguishes a children groupLabel from the JSX fallback', () => {
+    const { container, rerender } = render(
+      <Select
+        options={[{ children: 'Fruit', options: [{ value: 'a1', label: 'Apple' }] }]}
+        fieldNames={{ groupLabel: 'children' }}
+        showSearch={{ searchValue: 'fruit' }}
+        open
+      />,
+    );
+    const label = () => container.querySelector('.rc-select-item-option-content')?.textContent;
+    expect(label()).toBe('Apple');
+
+    rerender(
+      <Select fieldNames={{ groupLabel: 'heading' }} showSearch={{ searchValue: 'fruit' }} open>
+        <OptGroup label="Fruit">
+          <Option value="b2">Banana</Option>
+        </OptGroup>
+      </Select>,
+    );
+    expect(label()).toBe('Banana');
+  });
+
   it('item label should be the same as user enter when set groupLabel', () => {
     const { container } = testingRender(
       <Select
