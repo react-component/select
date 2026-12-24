@@ -13,13 +13,14 @@ export default (
   searchValue?: string,
   filterOption?: SelectProps['filterOption'],
   optionFilterProp?: string[],
+  childrenAsData = false,
 ) => {
   return React.useMemo(() => {
     if (!searchValue || filterOption === false) {
       return options;
     }
 
-    const { options: fieldOptions, label: fieldLabel, value: fieldValue } = fieldNames;
+    const { options: fieldOptions, groupLabel, value: fieldValue } = fieldNames;
     const filteredOptions: DefaultOptionType[] = [];
 
     const customizeFilter = typeof filterOption === 'function';
@@ -35,8 +36,12 @@ export default (
 
           // Auto select `label` or `value` by option type
           if (option[fieldOptions]) {
-            // hack `fieldLabel` since `OptionGroup` children is not `label`
-            return includes(option[fieldLabel !== 'children' ? fieldLabel : 'label'], upperSearch);
+            // Match the visible heading, including flattenOptions' JSX fallback.
+            const heading = option[groupLabel];
+            return includes(
+              heading === undefined && childrenAsData ? option.label : heading,
+              upperSearch,
+            );
           }
 
           return includes(option[fieldValue], upperSearch);
@@ -75,5 +80,5 @@ export default (
     });
 
     return filteredOptions;
-  }, [options, filterOption, optionFilterProp, searchValue, fieldNames]);
+  }, [options, filterOption, optionFilterProp, searchValue, fieldNames, childrenAsData]);
 };
