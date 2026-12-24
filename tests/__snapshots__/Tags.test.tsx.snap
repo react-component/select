@@ -91,6 +91,7 @@ exports[`Select.Tags OptGroup renders correctly 1`] = `
           role="group"
         >
           <div
+            aria-disabled="false"
             aria-label="Jack"
             aria-posinset="1"
             aria-selected="true"

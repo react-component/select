@@ -547,5 +547,32 @@ describe('Select.Accessibility', () => {
       expect(optionA).not.toHaveAttribute('aria-disabled', 'true');
       expect(optionB).toHaveAttribute('aria-disabled', 'true');
     });
+
+    it('aria-disabled should be set on options locked by maxCount in both trees', () => {
+      const { container } = render(
+        <Select
+          id="select"
+          open
+          mode="multiple"
+          maxCount={1}
+          value={['a']}
+          options={[
+            { label: 'Option A', value: 'a' },
+            { label: 'Option B', value: 'b' },
+          ]}
+        />,
+      );
+
+      // Visible tree: Option B is locked by maxCount
+      const visibleItems = container.querySelectorAll('.rc-select-item-option');
+      const visibleOptionB = visibleItems[1];
+      expect(visibleOptionB).toHaveAttribute('aria-disabled', 'true');
+
+      // Hidden accessibility tree should agree with the visible one
+      const hiddenOptions = container.querySelectorAll('[role="listbox"] [role="option"]');
+      const hiddenOptionB = Array.from(hiddenOptions).find((el) => el.id === 'select_list_1');
+      expect(hiddenOptionB).toHaveAttribute('role', 'option');
+      expect(hiddenOptionB).toHaveAttribute('aria-disabled', 'true');
+    });
   });
 });

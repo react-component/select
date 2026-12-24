@@ -11,6 +11,7 @@ exports[`OptionList renders correctly virtual 1`] = `
       role="group"
     >
       <div
+        aria-disabled="false"
         aria-label="value-1"
         aria-posinset="1"
         aria-selected="true"

@@ -12,6 +12,7 @@ exports[`Select.Basic does not filter when filterOption value is false 1`] = `
       style="height: 0px; width: 0px; overflow: hidden;"
     >
       <div
+        aria-disabled="false"
         aria-label="1"
         aria-posinset="1"
         aria-selected="false"
@@ -22,6 +23,7 @@ exports[`Select.Basic does not filter when filterOption value is false 1`] = `
         1
       </div>
       <div
+        aria-disabled="false"
         aria-label="2"
         aria-posinset="2"
         aria-selected="false"
@@ -420,6 +422,7 @@ exports[`Select.Basic should contain falsy children 1`] = `
       style="height: 0px; width: 0px; overflow: hidden;"
     >
       <div
+        aria-disabled="false"
         aria-label="1"
         aria-posinset="1"
         aria-selected="true"
@@ -430,6 +433,7 @@ exports[`Select.Basic should contain falsy children 1`] = `
         1
       </div>
       <div
+        aria-disabled="false"
         aria-label="2"
         aria-posinset="2"
         aria-selected="false"
@@ -523,6 +527,7 @@ exports[`Select.Basic should render custom dropdown correctly 1`] = `
         style="height: 0px; width: 0px; overflow: hidden;"
       >
         <div
+          aria-disabled="false"
           aria-label="1"
           aria-posinset="1"
           aria-selected="false"
@@ -533,6 +538,7 @@ exports[`Select.Basic should render custom dropdown correctly 1`] = `
           1
         </div>
         <div
+          aria-disabled="false"
           aria-label="2"
           aria-posinset="2"
           aria-selected="false"
