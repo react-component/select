@@ -126,7 +126,7 @@ describe('Select.Multiple', () => {
     fireEvent.mouseDown(container.querySelector('.rc-select-clear'));
 
     expectOpen(container, true);
-    expect(onPopupVisibleChange).not.toHaveBeenCalledWith(false);
+    expect(onPopupVisibleChange).not.toHaveBeenCalled();
   });
 
   it('tokenize input when mode=tags and open=false', () => {

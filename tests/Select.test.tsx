@@ -49,6 +49,52 @@ describe('Select.Basic', () => {
   inputFilterTest('single');
   openControlledTest('single');
 
+  it('returns the current selection when opening and after single selection', () => {
+    const options = [{ value: 0 }, { value: 1 }];
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select defaultValue={0} options={options} onPopupVisibleChange={onPopupVisibleChange} />,
+    );
+
+    toggleOpen(container);
+    selectItem(container, 1);
+    expect(onPopupVisibleChange.mock.calls).toEqual([
+      [true, 0, options[0]],
+      [false, 1, options[1]],
+    ]);
+  });
+
+  it.each(['multiple', 'tags'] as const)('matches onChange when closing in %s mode', (mode) => {
+    const onChange = jest.fn();
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select
+        mode={mode}
+        allowClear
+        labelInValue
+        fieldNames={{ value: 'id', label: 'name' }}
+        options={[
+          { id: 'a', name: 'A' },
+          { id: 'b', name: 'B' },
+        ]}
+        onChange={onChange}
+        onPopupVisibleChange={onPopupVisibleChange}
+      />,
+    );
+
+    toggleOpen(container);
+    selectItem(container, 0);
+    selectItem(container, 1);
+    selectItem(container, 0);
+    expect(onPopupVisibleChange).toHaveBeenCalledTimes(1);
+    toggleOpen(container);
+    expect(onPopupVisibleChange).toHaveBeenLastCalledWith(false, ...onChange.mock.lastCall);
+
+    fireEvent.click(container.querySelector('.rc-select-clear'));
+    toggleOpen(container);
+    expect(onPopupVisibleChange).toHaveBeenLastCalledWith(true, [], []);
+  });
+
   it('should trigger close event when clicking on Select with open, value and allowClear', async () => {
     const onPopupVisibleChange = jest.fn();
     const { container } = render(
@@ -61,7 +107,11 @@ describe('Select.Basic', () => {
     // Click on the Select should trigger close event
     fireEvent.mouseDown(container.querySelector('.rc-select-clear'));
     await waitFakeTimer();
-    expect(onPopupVisibleChange).toHaveBeenCalledWith(false);
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(false, '1', {
+      children: 'One',
+      key: null,
+      value: '1',
+    });
   });
 
   it('should defaultOpen work', () => {
@@ -2593,7 +2643,7 @@ describe('Select.Basic', () => {
     fireEvent.click(container.querySelector('.rc-select-clear'));
 
     expectOpen(container, false);
-    expect(onPopupVisibleChange).not.toHaveBeenCalledWith(true);
+    expect(onPopupVisibleChange).not.toHaveBeenCalled();
   });
 
   it('clears value via keyboard activation', () => {

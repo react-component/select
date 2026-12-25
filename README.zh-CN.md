@@ -64,7 +64,7 @@ npm start
 
 ### Select
 
-Select 还接受来自 `BaseSelect` 的公共属性，但由 Select 重新定义的 `showSearch` 除外。
+Select 继承 `BaseSelect` 的公共属性，并扩展了 `showSearch` 和 `onPopupVisibleChange`，详见下表。
 
 | 名称 | 说明 | 类型 | 默认值 |
 | --- | --- | --- | --- |
@@ -88,6 +88,7 @@ Select 还接受来自 `BaseSelect` 的公共属性，但由 Select 重新定义
 | onActive | 当活动值改变时调用。 | `(value: ValueType) => void` | - |
 | onChange | 当选定值更改时调用。 | `(value: ValueType, option?: OptionType \| OptionType[]) => void` | - |
 | onDeselect | 当取消选择某个值时调用。 | `(value, option) => void` | - |
+| onPopupVisibleChange | 下拉框展开或收起时触发，当前选中值和对应选项的格式与 `onChange` 一致。 | `(open: boolean, value?: ValueType, option?: OptionType \| OptionType[]) => void` | - |
 | onSearch | 已弃用。请改用 `showSearch.onSearch`。 | `(value: string) => void` | - |
 | onSelect | 选择值时调用。 | `(value, option) => void` | - |
 | optionFilterProp | 已废弃。请使用 `showSearch.optionFilterProp`。 | string \| string[] | - |

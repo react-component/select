@@ -47,9 +47,26 @@ describe('Select.Tags', () => {
     expect(findSelection(container).textContent).toBe('foo');
   });
 
+  it('opens with the tag submitted by the same Enter key', () => {
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select mode="tags" onPopupVisibleChange={onPopupVisibleChange} />,
+    );
+    const input = container.querySelector('input');
+
+    fireEvent.change(input, { target: { value: 'foo' } });
+    keyDown(input, KeyCode.ESC, { key: 'Escape' });
+    expectOpen(container, false);
+    keyDown(input, KeyCode.ENTER, { key: 'Enter' });
+    expect(onPopupVisibleChange).toHaveBeenLastCalledWith(true, ['foo'], [{}]);
+  });
+
   it('should call onChange on blur', () => {
     const onChange = jest.fn();
-    const { container } = render(<Select mode="tags" onChange={onChange} />);
+    const onPopupVisibleChange = jest.fn();
+    const { container } = render(
+      <Select mode="tags" onChange={onChange} onPopupVisibleChange={onPopupVisibleChange} />,
+    );
 
     fireEvent.change(container.querySelector('input'), { target: { value: 'foo' } });
     fireEvent.blur(container.querySelector('input'));
@@ -57,6 +74,7 @@ describe('Select.Tags', () => {
     jest.runAllTimers();
     expect(findSelection(container).textContent).toBe('foo');
     expect(onChange).toHaveBeenCalledWith(['foo'], [{}]);
+    expect(onPopupVisibleChange).toHaveBeenLastCalledWith(false, ...onChange.mock.lastCall);
   });
 
   // https://github.com/ant-design/ant-design/issues/30878

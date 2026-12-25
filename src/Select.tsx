@@ -120,7 +120,7 @@ export interface SearchConfig<OptionType> {
 export interface SelectProps<
   ValueType = any,
   OptionType extends BaseOptionType = DefaultOptionType,
-> extends Omit<BaseSelectPropsWithoutPrivate, 'showSearch'> {
+> extends Omit<BaseSelectPropsWithoutPrivate, 'showSearch' | 'onPopupVisibleChange'> {
   prefixCls?: string;
   id?: string;
 
@@ -177,6 +177,11 @@ export interface SelectProps<
   defaultValue?: ValueType | null;
   maxCount?: number;
   onChange?: (value: ValueType, option?: OptionType | OptionType[]) => void;
+  onPopupVisibleChange?: (
+    open: boolean,
+    value?: ValueType,
+    option?: OptionType | OptionType[],
+  ) => void;
   classNames?: Partial<Record<SemanticName, string>>;
   styles?: Partial<Record<SemanticName, React.CSSProperties>>;
 }
@@ -224,6 +229,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
       defaultValue,
       labelInValue,
       onChange,
+      onPopupVisibleChange,
       maxCount,
       classNames,
       styles,
@@ -503,8 +509,28 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
     );
 
     // =========================== Change ===========================
+    const getChangeArgs = (labeledValues: LabelInValueType[]) => {
+      const returnValues = labeledValues.map(({ label, value }) =>
+        labelInValue ? { label, value } : value,
+      );
+      const returnOptions = labeledValues.map(({ value }) =>
+        injectPropsWithOption(getMixedOption(value)),
+      );
+
+      return [
+        multiple ? returnValues : returnValues[0],
+        multiple ? returnOptions : returnOptions[0],
+      ] as const;
+    };
+
+    // A tag submission or paste can open the popup before the next render.
+    let popupValues = displayValues.length ? mergedValues : [];
+
     const triggerChange = (values: DraftValueType) => {
       const labeledValues = convert2LabelValues(values);
+      if (value === undefined) {
+        popupValues = labeledValues;
+      }
       setInternalValue(labeledValues);
 
       if (
@@ -513,20 +539,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         (labeledValues.length !== mergedValues.length ||
           labeledValues.some((newVal, index) => mergedValues[index]?.value !== newVal?.value))
       ) {
-        const returnValues = labelInValue
-          ? labeledValues.map(({ label: l, value: v }) => ({ label: l, value: v }))
-          : labeledValues.map((v) => v.value);
-
-        const returnOptions = labeledValues.map((v) =>
-          injectPropsWithOption(getMixedOption(v.value)),
-        );
-
-        onChange(
-          // Value
-          multiple ? returnValues : returnValues[0],
-          // Option
-          multiple ? returnOptions : returnOptions[0],
-        );
+        onChange(...getChangeArgs(labeledValues));
       }
     };
 
@@ -749,6 +762,9 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
           maxCount={maxCount}
           // >>> Trigger
           direction={direction}
+          onPopupVisibleChange={(open) =>
+            onPopupVisibleChange?.(open, ...getChangeArgs(popupValues))
+          }
           // >>> Search
           showSearch={mergedShowSearch}
           searchValue={mergedSearchValue}

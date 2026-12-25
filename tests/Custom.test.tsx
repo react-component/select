@@ -25,7 +25,7 @@ describe('Select.Custom', () => {
     fireEvent.click(container.querySelector('.custom'));
     await waitFakeTimer();
 
-    expect(onPopupVisibleChange).toHaveBeenCalledWith(true);
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(true, undefined, undefined);
   });
 
   it('should not override raw input element event handlers', () => {

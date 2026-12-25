@@ -64,7 +64,7 @@ Then open `http://localhost:8000`.
 
 ### Select
 
-Select also accepts public props from `BaseSelect`, except `showSearch`, which is redefined by Select.
+Select inherits the public props of `BaseSelect` and extends `showSearch` and `onPopupVisibleChange` as described below.
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ Select also accepts public props from `BaseSelect`, except `showSearch`, which i
 | onActive | Called when the active value changes. | `(value: ValueType) => void` | - |
 | onChange | Called when selected value changes. | `(value: ValueType, option?: OptionType \| OptionType[]) => void` | - |
 | onDeselect | Called when a value is deselected. | `(value, option) => void` | - |
+| onPopupVisibleChange | Called when the popup opens or closes with the current selection in the same format as `onChange`. | `(open: boolean, value?: ValueType, option?: OptionType \| OptionType[]) => void` | - |
 | onSearch | Deprecated. Use `showSearch.onSearch` instead. | `(value: string) => void` | - |
 | onSelect | Called when a value is selected. | `(value, option) => void` | - |
 | optionFilterProp | Deprecated. Use `showSearch.optionFilterProp` instead. | string \| string[] | - |

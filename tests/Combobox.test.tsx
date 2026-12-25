@@ -81,8 +81,9 @@ describe('Select.Combobox', () => {
 
   it('fire change event immediately when user inputing', () => {
     const handleChange = jest.fn();
+    const onPopupVisibleChange = jest.fn();
     const { container } = render(
-      <Select mode="combobox" onChange={handleChange}>
+      <Select mode="combobox" onChange={handleChange} onPopupVisibleChange={onPopupVisibleChange}>
         <Option value="11">11</Option>
         <Option value="22">22</Option>
       </Select>,
@@ -90,6 +91,7 @@ describe('Select.Combobox', () => {
 
     fireEvent.change(container.querySelector('input')!, { target: { value: '1' } });
     expect(handleChange).toHaveBeenCalledWith('1', {});
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(true, '1', {});
 
     fireEvent.change(container.querySelector('input')!, { target: { value: '22' } });
     expect(handleChange).toHaveBeenCalledWith(
@@ -457,7 +459,7 @@ describe('Select.Combobox', () => {
     );
     keyDown(container.querySelector('input')!, KeyCode.ENTER);
     jest.runAllTimers();
-    expect(onPopupVisibleChange).toHaveBeenCalledWith(false);
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(false, undefined, undefined);
     jest.useRealTimers();
   });
 

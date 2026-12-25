@@ -116,7 +116,7 @@ describe('Select.Focus', () => {
       jest.runAllTimers();
     });
 
-    expect(onPopupVisibleChange).toHaveBeenCalledWith(false);
+    expect(onPopupVisibleChange).toHaveBeenCalledWith(false, undefined, undefined);
   });
 
   it('click inner that no have focusable element should not close the popup', () => {
