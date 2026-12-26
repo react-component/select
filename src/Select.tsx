@@ -52,7 +52,12 @@ import useOptions from './hooks/useOptions';
 import useRefFunc from './hooks/useRefFunc';
 import type { FlattenOptionData } from './interface';
 import { isComboNoValue, toArray } from './utils/commonUtil';
-import { fillFieldNames, flattenOptions, injectPropsWithOption } from './utils/valueUtil';
+import {
+  fillFieldNames,
+  flattenOptions,
+  injectPropsWithOption,
+  isValidCount,
+} from './utils/valueUtil';
 import warningProps, { warningNullOptions } from './utils/warningPropsUtil';
 import useSearchConfig from './hooks/useSearchConfig';
 
@@ -630,8 +635,10 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         const formatted = (searchText || '').trim();
         // prevent empty tags from appearing when you click the Enter button
         if (formatted) {
-          // Skip disabled options in tags mode
-          if (valueOptions.get(formatted)?.disabled) {
+          if (
+            valueOptions.get(formatted)?.disabled ||
+            (isValidCount(maxCount) && rawValues.size >= maxCount && !rawValues.has(formatted))
+          ) {
             setSearchValue('');
             return;
           }

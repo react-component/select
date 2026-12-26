@@ -712,6 +712,61 @@ describe('Select.Tags', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  describe.each(['Enter', 'blur'])('maxCount on %s with controlled search text', (action) => {
+    const submit = (input: HTMLInputElement) => {
+      if (action === 'Enter') {
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: KeyCode.ENTER });
+      } else {
+        fireEvent.blur(input);
+      }
+    };
+
+    it('blocks a new tag at the limit', () => {
+      const onChange = jest.fn();
+      const onSelect = jest.fn();
+      const { container } = render(
+        <Select
+          mode="tags"
+          value={['first']}
+          showSearch={{ searchValue: 'second' }}
+          maxCount={1}
+          onChange={onChange}
+          onSelect={onSelect}
+        />,
+      );
+
+      const input = container.querySelector('input');
+      expect(input.value).toBe('second');
+      submit(input);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('selects an existing tag again without changing the value', () => {
+      const onChange = jest.fn();
+      const onSelect = jest.fn();
+      const { container } = render(
+        <Select
+          mode="tags"
+          labelInValue
+          value={[{ value: 'first', label: 'First' }]}
+          showSearch={{ searchValue: '  first  ' }}
+          maxCount={1}
+          onChange={onChange}
+          onSelect={onSelect}
+        />,
+      );
+
+      submit(container.querySelector('input'));
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'first' }),
+        expect.anything(),
+      );
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
   it(`paste content to split when count >= maxCount`, () => {
     const onChange = jest.fn();
     const { container } = render(
