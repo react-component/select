@@ -712,6 +712,45 @@ describe('Select.Tags', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  // https://github.com/ant-design/ant-design/issues/60042
+  it('should not remove a selected tag when pressing Enter at maxCount', () => {
+    const onChange = jest.fn();
+    const { container } = render(
+      <Select
+        mode="tags"
+        maxCount={2}
+        onChange={onChange}
+        options={[
+          { value: 'o1', label: 'option-1' },
+          { value: 'o2', label: 'option-2' },
+          { value: 'o3', label: 'option-3' },
+        ]}
+      />,
+    );
+
+    toggleOpen(container);
+    fireEvent.click(container.querySelectorAll('.rc-select-item-option')[0]);
+    fireEvent.click(container.querySelectorAll('.rc-select-item-option')[1]);
+    expect(onChange).toHaveBeenLastCalledWith(['o1', 'o2'], expect.anything());
+
+    onChange.mockReset();
+
+    const input = container.querySelector('input');
+    keyDown(input, KeyCode.ENTER);
+    fireEvent.keyUp(input, { key: 'Enter' });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(findSelection(container).textContent).toBe('option-1');
+    expect(findSelection(container, 1).textContent).toBe('option-2');
+
+    // Keyboard users can still deselect at the limit by navigating first.
+    keyDown(input, KeyCode.DOWN);
+    keyDown(input, KeyCode.ENTER);
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toHaveLength(1);
+  });
+
   it(`paste content to split when count >= maxCount`, () => {
     const onChange = jest.fn();
     const { container } = render(

@@ -130,8 +130,25 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
 
   // Auto active first item when list length or searchValue changed
   useEffect(() => {
+    // In tags mode at maxCount, typing is blocked and Enter submits a tag.
+    // Auto-activating a selected option would make Enter silently remove it,
+    // so leave nothing active until the user navigates to an option.
+    // https://github.com/ant-design/ant-design/issues/60042
+    if (mode === 'tags' && overMaxCount) {
+      setActive(-1);
+      return;
+    }
     setActive(defaultActiveFirstOption !== false ? getEnabledActiveIndex(0) : -1);
   }, [memoFlattenOptions.length, searchValue]);
+
+  // Clear the active option when the limit is reached or the dropdown is
+  // reopened at the limit, for the same reason as above. Arrow-key
+  // navigation can still activate a selected option to deselect it.
+  useEffect(() => {
+    if (open && mode === 'tags' && overMaxCount) {
+      setActive(-1);
+    }
+  }, [open, mode, overMaxCount]);
 
   // https://github.com/ant-design/ant-design/issues/48036
   const isAriaSelected = React.useCallback(
