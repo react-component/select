@@ -2801,12 +2801,12 @@ describe('Select.Basic', () => {
       },
     };
     const customStyle = {
-      prefix: { color: 'red' },
-      suffix: { color: 'green' },
-      input: { color: 'black' },
+      prefix: { color: 'rgb(255, 0, 0)' },
+      suffix: { color: 'rgb(0, 128, 0)' },
+      input: { color: 'rgb(0, 0, 0)' },
       popup: {
-        list: { color: 'yellow' },
-        listItem: { color: 'blue' },
+        list: { color: 'rgb(255, 255, 0)' },
+        listItem: { color: 'rgb(0, 0, 255)' },
       },
     };
     const { container } = render(
@@ -2849,9 +2849,9 @@ describe('Select.Basic', () => {
       input: 'custom-input',
     };
     const customStyle = {
-      prefix: { color: 'red' },
-      suffix: { color: 'green' },
-      input: { color: 'black' },
+      prefix: { color: 'rgb(255, 0, 0)' },
+      suffix: { color: 'rgb(0, 128, 0)' },
+      input: { color: 'rgb(0, 0, 0)' },
     };
     const OptionList = React.forwardRef<RefOptionListProps, any>((props, ref) => {
       return <div ref={ref as unknown as React.Ref<HTMLDivElement>}>Option List</div>;
@@ -3056,7 +3056,7 @@ describe('Select.Basic', () => {
             value: '1',
             label: 'One',
             className: 'my-option-class',
-            style: { color: 'red' },
+            style: { color: 'rgb(255, 0, 0)' },
             title: 'my-title',
             ['xxx' as any]: 'should-not-be-here',
           },
@@ -3068,7 +3068,7 @@ describe('Select.Basic', () => {
 
     expect(selectedItem).toBeTruthy();
     expect(selectedItem).toHaveClass('my-option-class');
-    expect(selectedItem).toHaveStyle({ color: 'red' });
+    expect(selectedItem).toHaveStyle({ color: 'rgb(255, 0, 0)' });
     expect(selectedItem).toHaveAttribute('title', 'my-title');
 
     expect(selectedItem).not.toHaveAttribute('xxx');

@@ -395,6 +395,44 @@ describe('OptionList', () => {
     expect(global.scrollToArgs).toEqual({ index: 1 });
   });
 
+  it.each(['', 'tw'])('activates the mapped value on open with search %j', (searchValue) => {
+    const onActiveValue = jest.fn();
+    render(
+      generateList({
+        open: true,
+        searchValue,
+        fieldNames: { value: 'id' },
+        options: [{ id: 'one' }, { id: 'two' }],
+        values: new Set([searchValue ? 'one' : 'two']),
+        onActiveValue,
+      }),
+    );
+    expect(onActiveValue).toHaveBeenLastCalledWith('two', 1, expect.anything());
+  });
+
+  it('navigates and deselects mapped values at maxCount', () => {
+    const onSelect = jest.fn();
+    const ref = React.createRef<RefOptionListProps>();
+    render(
+      generateList({
+        multiple: true,
+        maxCount: 2,
+        fieldNames: { value: 'id' },
+        options: [{ id: 1 }, { id: 2 }, { id: 0 }],
+        values: new Set([1, 0]),
+        onSelect,
+        ref,
+      }),
+    );
+    act(() => {
+      ref.current.onKeyDown({ which: KeyCode.DOWN } as any);
+    });
+    act(() => {
+      ref.current.onKeyDown({ which: KeyCode.ENTER } as any);
+    });
+    expect(onSelect).toHaveBeenCalledWith(0, { selected: false });
+  });
+
   // Test keyboard navigation behavior when maxCount limit is reached
   // Verifies that:
   // 1. Can navigate between already selected options
