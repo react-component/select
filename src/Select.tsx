@@ -52,7 +52,12 @@ import useOptions from './hooks/useOptions';
 import useRefFunc from './hooks/useRefFunc';
 import type { FlattenOptionData } from './interface';
 import { isComboNoValue, toArray } from './utils/commonUtil';
-import { fillFieldNames, flattenOptions, injectPropsWithOption } from './utils/valueUtil';
+import {
+  fillFieldNames,
+  flattenOptions,
+  injectPropsWithOption,
+  isValidCount,
+} from './utils/valueUtil';
 import warningProps, { warningNullOptions } from './utils/warningPropsUtil';
 import useSearchConfig from './hooks/useSearchConfig';
 
@@ -661,7 +666,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         patchValues = words
           .map((word) => {
             const opt = labelOptions.get(word);
-            return opt?.value;
+            return opt?.disabled ? undefined : opt?.value;
           })
           .filter((val) => val !== undefined);
       }
@@ -671,7 +676,11 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         patchValues = patchValues.filter((val) => !valueOptions.get(val)?.disabled);
       }
 
-      const newRawValues = Array.from(new Set<RawValueType>([...rawValues, ...patchValues]));
+      const distinctValues = Array.from(new Set<RawValueType>([...rawValues, ...patchValues]));
+      const newRawValues =
+        mode === 'multiple' && isValidCount(maxCount)
+          ? distinctValues.slice(0, maxCount)
+          : distinctValues;
       triggerChange(newRawValues);
       newRawValues.forEach((newRawValue) => {
         triggerSelect(newRawValue, true);
