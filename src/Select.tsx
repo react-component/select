@@ -666,7 +666,7 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         patchValues = words
           .map((word) => {
             const opt = labelOptions.get(word);
-            return opt?.disabled ? undefined : opt?.value;
+            return opt?.disabled ? undefined : opt?.[mergedFieldNames.value];
           })
           .filter((val) => val !== undefined);
       }

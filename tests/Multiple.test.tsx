@@ -140,6 +140,36 @@ describe('Select.Multiple', () => {
     expect(onSelect.mock.calls.map(([value]) => value)).toEqual([2, 0]);
   });
 
+  it('uses mapped values when splitting labels from a grouped option list', () => {
+    const onChange = jest.fn();
+    const onSelect = jest.fn();
+    const { container } = render(
+      <Select
+        mode="multiple"
+        fieldNames={{ label: 'title', value: 'id', options: 'items' }}
+        options={[
+          {
+            title: 'Group',
+            items: [
+              { id: 0, title: 'Zero' },
+              { id: 1, title: 'One', disabled: true },
+              { id: 2, title: 'Two', value: 'unrelated' },
+            ],
+          },
+        ]}
+        tokenSeparators={[',']}
+        onChange={onChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(container.querySelector('input'), {
+      target: { value: 'Zero,One,Two,Unknown' },
+    });
+    expect(onChange).toHaveBeenCalledWith([0, 2], expect.anything());
+    expect(onSelect.mock.calls.map(([value]) => value)).toEqual([0, 2]);
+  });
+
   it('tokenSeparators function on multiple only adds values that match options', () => {
     const handleChange = jest.fn();
     const tokenSeparators = (input: string) => input.split(',').map((s) => s.trim());
