@@ -41,6 +41,19 @@ describe('Utils', () => {
     });
 
     describe('getSeparatedContent', () => {
+      it('applies overlapping separators in caller order before limiting the result', () => {
+        expect(getSeparatedContent('0abc1', ['ab', 'bc'])).toEqual(['0', 'c1']);
+        expect(getSeparatedContent('0abc1', ['bc', 'ab'])).toEqual(['0a', '1']);
+        expect(getSeparatedContent(',,a;;b,c', [',', ';'], 2)).toEqual(['a', 'b']);
+        expect(getSeparatedContent(',,,', [','])).toEqual([]);
+        expect(getSeparatedContent('a,b', [','], 0)).toEqual([]);
+      });
+
+      it('keeps the order of a large pasted list with repeated separators', () => {
+        const values = Array.from({ length: 10000 }, (_, i) => String(i));
+        expect(getSeparatedContent(values.join(',;'), [',', ';'])).toEqual(values);
+      });
+
       it('basic', () => {
         expect(getSeparatedContent('One,Two,Three', [','])).toEqual(['One', 'Two', 'Three']);
       });
