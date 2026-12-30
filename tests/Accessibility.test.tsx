@@ -161,6 +161,29 @@ describe('Select.Accessibility', () => {
 
   // https://github.com/ant-design/ant-design/issues/53713
   describe('Select ARIA attributes', () => {
+    it.each([
+      { mode: 'multiple', virtual: true },
+      { mode: 'tags', virtual: false },
+    ] as const)('exposes the $mode listbox as multiselectable', ({ mode, virtual }) => {
+      const { getByRole, getAllByRole } = render(
+        <Select
+          open
+          mode={mode}
+          virtual={virtual}
+          value={['a', 'b']}
+          options={[{ value: 'a' }, { value: 'b' }]}
+        />,
+      );
+
+      expect(getAllByRole('option', { selected: true })).toHaveLength(2);
+      expect(getByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true');
+    });
+
+    it('sets aria-multiselectable on an empty listbox in multiple mode', () => {
+      const { getByRole } = render(<Select open mode="multiple" options={[]} />);
+      expect(getByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true');
+    });
+
     it('should have correct aria and role attributes in virtual true', () => {
       render(
         <Select
@@ -182,6 +205,7 @@ describe('Select.Accessibility', () => {
 
       const dropdown = document.querySelector('#virtual-select_list');
       expect(dropdown).toHaveAttribute('role', 'listbox');
+      expect(dropdown).not.toHaveAttribute('aria-multiselectable');
 
       const hiddenOptions = dropdown.querySelectorAll('div[style*="height: 0"] div[role="option"]');
       expect(hiddenOptions.length).toBeGreaterThan(0);
