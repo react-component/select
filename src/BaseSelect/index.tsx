@@ -410,7 +410,9 @@ const BaseSelect = React.forwardRef<BaseSelectRef, BaseSelectProps>((props, ref)
     let newSearchText = searchText;
     onActiveValueChange?.(null);
 
-    const cap = isValidCount(maxCount) ? maxCount - displayValues.length : undefined;
+    // In multiple mode Select must resolve labels and skip disabled and duplicate values first.
+    const cap =
+      mode !== 'multiple' && isValidCount(maxCount) ? maxCount - displayValues.length : undefined;
     const patchLabels = isCompositing ? null : splitByTokenSeparators(searchText, cap);
 
     // Ignore combobox since it's not split-able
