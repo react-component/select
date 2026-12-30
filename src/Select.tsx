@@ -635,8 +635,10 @@ const Select = React.forwardRef<BaseSelectRef, SelectProps<any, DefaultOptionTyp
         const formatted = (searchText || '').trim();
         // prevent empty tags from appearing when you click the Enter button
         if (formatted) {
-          // Skip disabled options in tags mode
-          if (valueOptions.get(formatted)?.disabled) {
+          if (
+            valueOptions.get(formatted)?.disabled ||
+            (isValidCount(maxCount) && rawValues.size >= maxCount && !rawValues.has(formatted))
+          ) {
             setSearchValue('');
             return;
           }
