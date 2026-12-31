@@ -49,6 +49,10 @@ describe('Utils', () => {
         expect(getSeparatedContent('a,b', [','], 0)).toEqual([]);
       });
 
+      it('stops at an empty separator and preserves earlier splits', () => {
+        expect(getSeparatedContent('a,b;c', [',', '', ';'])).toEqual(['a', 'b;c']);
+      });
+
       it('keeps the order of a large pasted list with repeated separators', () => {
         const values = Array.from({ length: 10000 }, (_, i) => String(i));
         expect(getSeparatedContent(values.join(',;'), [',', ';'])).toEqual(values);
