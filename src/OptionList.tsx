@@ -287,14 +287,15 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
   }, [memoFlattenOptions]);
 
   // ========================== Render ==========================
+  const a11yProps = {
+    role: 'listbox',
+    'aria-multiselectable': multiple || undefined,
+    id: `${id}_list`,
+  };
+
   if (memoFlattenOptions.length === 0) {
     return (
-      <div
-        role="listbox"
-        id={`${id}_list`}
-        className={`${itemPrefixCls}-empty`}
-        onMouseDown={onListMouseDown}
-      >
+      <div {...a11yProps} className={`${itemPrefixCls}-empty`} onMouseDown={onListMouseDown}>
         {notFoundContent}
       </div>
     );
@@ -378,11 +379,6 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
         </div>
       );
     });
-  };
-
-  const a11yProps = {
-    role: 'listbox',
-    id: `${id}_list`,
   };
 
   return (

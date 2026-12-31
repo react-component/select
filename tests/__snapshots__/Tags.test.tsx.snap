@@ -82,6 +82,7 @@ exports[`Select.Tags OptGroup renders correctly 1`] = `
   >
     <div>
       <div
+        aria-multiselectable="true"
         id="test-id_list"
         role="listbox"
         style="height: 0px; width: 0px; overflow: hidden;"
