@@ -324,6 +324,9 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
     const { disabled } = itemData;
     const attrs = pickAttrs(itemData, true);
     const mergedLabel = getLabel(item);
+    // Sync with the visible option: unselected options are also disabled when over maxCount
+    const selected = isSelected(value);
+    const mergedDisabled = disabled || (!selected && overMaxCount);
     return (
       <div
         aria-label={isTitleType(mergedLabel) ? String(mergedLabel) : null}
@@ -333,7 +336,7 @@ const OptionList: React.ForwardRefRenderFunction<RefOptionListProps, {}> = (_, r
         key={index}
         {...getItemAriaProps(item, index)}
         aria-selected={isAriaSelected(value)}
-        aria-disabled={disabled}
+        aria-disabled={mergedDisabled}
       >
         {value}
       </div>
