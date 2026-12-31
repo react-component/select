@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { KeyCode } from '@rc-component/util';
 import Select from '../src';
-import { injectRunAllTimers, expectOpen, keyDown } from './utils/common';
-import { act, fireEvent, render } from '@testing-library/react';
+import { injectRunAllTimers, expectOpen, keyDown, toggleOpen } from './utils/common';
+import { act, createEvent, fireEvent, render } from '@testing-library/react';
 
 describe('Select.Accessibility', () => {
   injectRunAllTimers(jest);
@@ -41,6 +41,119 @@ describe('Select.Accessibility', () => {
       jest.runAllTimers();
     });
     expectOpen(container);
+  });
+
+  describe('key-only keyboard events', () => {
+    const options = ['a', 'b', 'c'].map((value) => ({ value }));
+
+    it('navigates and selects after clicking the select', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      ['ArrowDown', 'ArrowDown', 'Enter'].forEach((key) => {
+        fireEvent.keyDown(input, { key });
+        act(() => {
+          jest.runAllTimers();
+        });
+      });
+
+      expect(onChange).toHaveBeenCalledWith('c', expect.objectContaining({ value: 'c' }));
+    });
+
+    it('opens a focused select with ArrowDown and closes it with Escape', () => {
+      const { container } = render(<Select options={options} />);
+      const input = container.querySelector('input')!;
+      fireEvent.focus(input);
+      expectOpen(container, false);
+
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expectOpen(container);
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expectOpen(container, false);
+    });
+
+    it('navigates and selects in multiple mode', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Select mode="multiple" options={options} onChange={onChange} />,
+      );
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      ['ArrowDown', 'Enter'].forEach((key) => {
+        fireEvent.keyDown(input, { key });
+        act(() => {
+          jest.runAllTimers();
+        });
+      });
+
+      expect(onChange).toHaveBeenCalledWith(['b'], [expect.objectContaining({ value: 'b' })]);
+    });
+
+    it('does not select when Enter confirms an IME composition', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.keyUp(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).toHaveBeenCalledWith('a', expect.objectContaining({ value: 'a' }));
+    });
+
+    it('does not select when a numeric Enter confirms an IME composition', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      const composing = createEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      // Some browsers report Enter as keyCode 13 while confirming a composition.
+      Object.defineProperty(composing, 'keyCode', { value: KeyCode.ENTER });
+      fireEvent(input, composing);
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate, prevent default, or arm selection on a composing ArrowDown', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Select options={options} onChange={onChange} />);
+      toggleOpen(container);
+
+      const input = container.querySelector('input')!;
+      const activeLabel = () =>
+        container.querySelector('.rc-select-item-option-active .rc-select-item-option-content')
+          ?.textContent;
+      expect(activeLabel()).toBe('a');
+
+      const composing = createEvent.keyDown(input, { key: 'ArrowDown', isComposing: true });
+      fireEvent(input, composing);
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(composing.defaultPrevented).toBe(false);
+      expect(activeLabel()).toBe('a');
+
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onChange).toHaveBeenCalledWith('a', expect.objectContaining({ value: 'a' }));
+    });
   });
 
   // https://github.com/ant-design/ant-design/issues/31850

@@ -13,7 +13,7 @@ import {
   pickAttrs,
   useEvent,
 } from '@rc-component/util';
-import { isValidateOpenKey } from '../utils/keyUtil';
+import { getKeyCode, isValidateOpenKey } from '../utils/keyUtil';
 import { clsx } from 'clsx';
 import type { ComponentsConfig } from '../hooks/useComponents';
 
@@ -133,7 +133,7 @@ export default React.forwardRef<SelectInputRef, SelectInputProps>(function Selec
   // Handle keyboard events similar to original Selector
   const onInternalInputKeyDown = useEvent(
     (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const { which } = event;
+      const which = getKeyCode(event, event.nativeEvent?.isComposing);
 
       // Compatible with multiple lines in TextArea
       const isTextAreaElement = inputRef.current instanceof HTMLTextAreaElement;
