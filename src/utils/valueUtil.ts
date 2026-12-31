@@ -125,17 +125,25 @@ export const getSeparatedContent = (text: string, tokens: string[], end?: number
   // Apply separators in order (they may overlap). Append each piece once
   // per pass instead of copying the entire prefix for every pasted value.
   for (const token of tokens) {
-    if (!token) break;
+    if (!token) {
+      break;
+    }
     const next: string[] = [];
     for (const part of parts) {
       const pieces = part.split(token);
-      if (pieces.length > 1) match = true;
+      if (pieces.length > 1) {
+        match = true;
+      }
       for (const piece of pieces) {
-        if (piece) next.push(piece);
+        if (piece) {
+          next.push(piece);
+        }
       }
     }
     parts = next;
   }
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   return end === undefined ? parts : parts.slice(0, end);
 };
