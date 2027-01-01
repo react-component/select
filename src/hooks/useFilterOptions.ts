@@ -39,7 +39,9 @@ export default (
             return includes(option[fieldLabel !== 'children' ? fieldLabel : 'label'], upperSearch);
           }
 
-          return includes(option[fieldValue], upperSearch);
+          return (
+            includes(option[fieldLabel], upperSearch) || includes(option[fieldValue], upperSearch)
+          );
         };
 
     const wrapOption: (opt: DefaultOptionType) => DefaultOptionType = customizeFilter

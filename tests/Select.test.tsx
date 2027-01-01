@@ -552,6 +552,25 @@ describe('Select.Basic', () => {
     expect(container.querySelectorAll('.rc-select-item-option-content')).toHaveLength(2);
   });
 
+  it('filters labels configured with fieldNames by default', () => {
+    const { container } = render(
+      <Select
+        showSearch
+        fieldNames={{ label: 'displayName', value: 'id' }}
+        options={[
+          { id: 'one', displayName: 'First option' },
+          { id: 'two', displayName: 'Second option' },
+        ]}
+      />,
+    );
+
+    fireEvent.change(container.querySelector('input'), { target: { value: 'Second' } });
+    const items = container.querySelectorAll('.rc-select-item-option-content');
+
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toBe('Second option');
+  });
+
   it('specify which prop to filter', () => {
     const { container } = render(
       <Select optionFilterProp="label" showSearch>
