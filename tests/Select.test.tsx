@@ -260,6 +260,40 @@ describe('Select.Basic', () => {
     expect(container.querySelector('.rc-select-content-has-search-value')).toBeTruthy();
   });
 
+  describe('when the browser translates the selected label', () => {
+    // Chrome swaps the text node for its own <font> element
+    const translate = (container: HTMLElement) => {
+      const content = container.querySelector('.rc-select-content')!;
+      const text = document.createTreeWalker(content, NodeFilter.SHOW_TEXT).nextNode() as Text;
+      const font = document.createElement('font');
+      font.textContent = 'translated';
+      text.replaceWith(font);
+    };
+
+    const options = [
+      { value: 'a', label: 'Apple' },
+      { value: 'b', label: 'Banana' },
+    ];
+
+    it('shows the new label after a change', () => {
+      const { container, rerender } = render(<Select value="a" options={options} />);
+      translate(container);
+
+      rerender(<Select value="b" options={options} />);
+      expect(container.querySelector('.rc-select-content')).toHaveTextContent(/^Banana$/);
+    });
+
+    it('can be cleared', () => {
+      const { container, rerender } = render(
+        <Select value="a" options={options} placeholder="Fruit" />,
+      );
+      translate(container);
+
+      rerender(<Select value={undefined} options={options} placeholder="Fruit" />);
+      expect(container.querySelector('.rc-select-content')).toHaveTextContent(/^Fruit$/);
+    });
+  });
+
   it('should add -content-has-option-style when option has style', () => {
     const { container } = render(
       <Select defaultValue="1">
