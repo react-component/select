@@ -70,6 +70,11 @@ const SingleContent = React.forwardRef<HTMLInputElement, SharedContentProps>(
     // Render value
     // Only render value when not using custom input in combobox mode
     const shouldRenderValue = !(combobox && components?.input);
+    // Browser translation replaces bare text nodes, which React can then no longer update or remove
+    const label = displayValue?.label;
+    const labelNode =
+      typeof label === 'string' || typeof label === 'number' ? <span>{label}</span> : label;
+
     const renderValue = shouldRenderValue ? (
       displayValue ? (
         hasOptionStyle ? (
@@ -84,7 +89,7 @@ const SingleContent = React.forwardRef<HTMLInputElement, SharedContentProps>(
             {displayValue.label}
           </div>
         ) : (
-          displayValue.label
+          labelNode
         )
       ) : (
         <Placeholder show={!mergedSearchValue} />
